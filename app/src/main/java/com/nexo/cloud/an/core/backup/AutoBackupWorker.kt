@@ -1,20 +1,25 @@
 package com.nexo.cloud.an.core.backup
 
 import android.content.Context
+import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.os.Build
 import androidx.documentfile.provider.DocumentFile
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.nexo.cloud.an.NexoCloudApp
+import com.nexo.cloud.an.R
 import com.nexo.cloud.an.core.data.local.AutoBackupRecordEntity
 import com.nexo.cloud.an.core.model.TelegramAuthState
+import com.nexo.cloud.an.core.util.BackgroundPermissionHelper
 import com.nexo.cloud.an.core.util.HashUtils
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
@@ -34,6 +39,10 @@ class AutoBackupWorker(
         val peerId = prefs.activePeerId
         if (peerId == 0L || app.telegramGateway.authState.value !is TelegramAuthState.Connected) {
             return Result.retry()
+        }
+
+        if (prefs.backgroundTransferEnabled && BackgroundPermissionHelper.hasNotificationPermission(applicationContext)) {
+            runCatching { setForeground(createForegroundInfo()) }
         }
 
         val treeDoc = DocumentFile.fromTreeUri(applicationContext, Uri.parse(treeUriStr))
@@ -95,7 +104,25 @@ class AutoBackupWorker(
         return Result.success()
     }
 
+    private fun createForegroundInfo(): ForegroundInfo {
+        val notification = BackgroundPermissionHelper.buildBackgroundTransferNotification(
+            context = applicationContext,
+            title = applicationContext.getString(R.string.auto_backup_notif_title),
+            text = applicationContext.getString(R.string.auto_backup_notif_text)
+        )
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(
+                FOREGROUND_NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+        } else {
+            ForegroundInfo(FOREGROUND_NOTIFICATION_ID, notification)
+        }
+    }
+
     companion object {
+        private const val FOREGROUND_NOTIFICATION_ID = 4201
         const val KEY_MANUAL_TRIGGER = "manual_trigger"
         private const val PERIODIC_WORK_NAME = "nexocloud_auto_photo_backup_periodic"
         private const val IMMEDIATE_WORK_NAME = "nexocloud_auto_photo_backup_now"

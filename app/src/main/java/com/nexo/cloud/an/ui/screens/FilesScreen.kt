@@ -92,7 +92,12 @@ fun FilesScreen(
     onDeleteFile: (String, DeleteChoice) -> Unit,
     onDeleteSelectedFiles: (DeleteChoice) -> Unit,
     onSyncNow: () -> Unit,
-    onEnsureThumbnail: (FileEntity) -> Unit = {}
+    onEnsureThumbnail: (FileEntity) -> Unit = {},
+    isConnected: Boolean = false,
+    isRefreshingPeers: Boolean = false,
+    isCreatingChannel: Boolean = false,
+    onRefreshPeers: () -> Unit = {},
+    onCreatePrivateChannel: (String) -> Unit = {}
 ) {
     var showPeerSheet by remember { mutableStateOf(false) }
     var showCategoryMenu by remember { mutableStateOf(false) }
@@ -696,6 +701,10 @@ fun FilesScreen(
             initialFolderId = filterState.currentFolderId,
             maxUploadFileSizeBytes = preferences.maxUploadFileSizeBytes,
             onStartUpload = onStartUpload,
+            onRepickViaSystemFiles = {
+                onClearPendingUploads()
+                documentPickerLauncher.launch(arrayOf("image/*", "video/*"))
+            },
             onDismiss = onClearPendingUploads
         )
     }
@@ -704,6 +713,11 @@ fun FilesScreen(
         PeerPickerBottomSheet(
             peers = availablePeers,
             activePeerId = preferences.activePeerId,
+            isConnected = isConnected,
+            isRefreshing = isRefreshingPeers,
+            isCreatingChannel = isCreatingChannel,
+            onRefreshPeers = onRefreshPeers,
+            onCreatePrivateChannel = onCreatePrivateChannel,
             onSelectPeer = onSwitchPeer,
             onDismiss = { showPeerSheet = false }
         )

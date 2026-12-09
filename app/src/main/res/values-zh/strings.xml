@@ -198,4 +198,34 @@
     <string name="update_tap_to_view">点击查看更新</string>
     <string name="update_download_apk">下载 APK</string>
     <string name="about_github_repo">GitHub 仓库</string>
+
+    <string name="peer_creator_only_hint">仅显示 Saved Messages 和您自己创建的私密频道</string>
+    <string name="peer_refresh_desc">刷新频道</string>
+    <string name="peer_private_channel_owned">私密频道（我创建的）</string>
+    <string name="peer_create_channel_action">创建私密存储频道</string>
+    <string name="peer_create_channel_title">新建私密存储频道</string>
+    <string name="peer_create_channel_desc">创建一个仅归您所有且无公开用户名的私密 Telegram 频道。</string>
+    <string name="peer_create_channel_hint">例如：NexoCloud 保险库</string>
+
+    <string name="bg_perm_dialog_title">允许后台运行</string>
+    <string name="bg_perm_dialog_desc">授予通知与无限制电池权限，确保 NexoCloud 在后台稳定完成上传、下载与自动备份。</string>
+    <string name="bg_perm_notif_label">后台传输通知</string>
+    <string name="bg_perm_battery_label">无限制后台电池</string>
+    <string name="bg_perm_allow">允许</string>
+    <string name="bg_perm_open_settings">设置</string>
+    <string name="bg_perm_done">完成</string>
+    <string name="bg_perm_later">稍后</string>
+    <string name="bg_perm_granted">已允许</string>
+    <string name="bg_perm_not_granted">点击允许</string>
+    <string name="bg_perm_battery_unrestricted">无限制</string>
+    <string name="bg_perm_battery_optimized">已优化（点击修改）</string>
+    <string name="notif_channel_transfers_name">后台传输与备份</string>
+    <string name="notif_channel_transfers_desc">保持 Telegram 云端上传与自动备份在后台运行。</string>
+    <string name="auto_backup_notif_title">NexoCloud 自动备份</string>
+    <string name="auto_backup_notif_text">正在后台扫描并上传新媒体…</string>
+
+    <string name="delete_source_blocked_os">云端上传成功，但系统阻止删除 %1$s</string>
+    <string name="delete_source_blocked_photopicker">已上传 %1$s。Android 照片选择器为只读 — 请使用“任意文件/文档”选择以删除原文件。</string>
+    <string name="upload_photopicker_delete_hint">Android 照片选择器仅提供只读访问权限，无法自动删除原文件。请通过系统文件重新选择以允许删除。</string>
+    <string name="upload_repick_system_files">通过系统文件重新选择</string>
 </resources>

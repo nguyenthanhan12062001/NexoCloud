@@ -235,4 +235,35 @@
     <string name="update_tap_to_view">Tap to update</string>
     <string name="update_download_apk">Download APK</string>
     <string name="about_github_repo">GitHub Repository</string>
+
+    <!-- Private Channels (Creator-Only) & Background Permissions -->
+    <string name="peer_creator_only_hint">Only Saved Messages &amp; private channels you created</string>
+    <string name="peer_refresh_desc">Refresh channels</string>
+    <string name="peer_private_channel_owned">Private Channel (Owned by you)</string>
+    <string name="peer_create_channel_action">Create private storage channel</string>
+    <string name="peer_create_channel_title">New Private Storage Channel</string>
+    <string name="peer_create_channel_desc">Creates a private Telegram channel owned by you with no public username.</string>
+    <string name="peer_create_channel_hint">e.g. NexoCloud Vault</string>
+
+    <string name="bg_perm_dialog_title">Allow Background Running</string>
+    <string name="bg_perm_dialog_desc">Grant notification and unrestricted battery access so NexoCloud can finish cloud uploads, downloads, and auto-backups reliably when minimized.</string>
+    <string name="bg_perm_notif_label">Background transfer notifications</string>
+    <string name="bg_perm_battery_label">Unrestricted background battery</string>
+    <string name="bg_perm_allow">Allow</string>
+    <string name="bg_perm_open_settings">Settings</string>
+    <string name="bg_perm_done">Done</string>
+    <string name="bg_perm_later">Later</string>
+    <string name="bg_perm_granted">Allowed</string>
+    <string name="bg_perm_not_granted">Tap to allow</string>
+    <string name="bg_perm_battery_unrestricted">Unrestricted</string>
+    <string name="bg_perm_battery_optimized">Optimized (tap)</string>
+    <string name="notif_channel_transfers_name">Background Transfers &amp; Backups</string>
+    <string name="notif_channel_transfers_desc">Keeps Telegram cloud uploads and auto-backups running in the background.</string>
+    <string name="auto_backup_notif_title">NexoCloud Auto Backup</string>
+    <string name="auto_backup_notif_text">Scanning and uploading new media in background…</string>
+
+    <string name="delete_source_blocked_os">Cloud upload succeeded, but OS prevented deleting %1$s</string>
+    <string name="delete_source_blocked_photopicker">Uploaded %1$s. Android Photo Picker is read-only — use \"Any File / Document\" picker to delete originals.</string>
+    <string name="upload_photopicker_delete_hint">Android Photo Picker items are read-only and cannot be deleted automatically. Re-select via System Files to allow deleting originals.</string>
+    <string name="upload_repick_system_files">Re-select via System Files</string>
 </resources>

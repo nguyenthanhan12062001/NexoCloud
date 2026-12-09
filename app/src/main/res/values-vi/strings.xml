@@ -223,4 +223,35 @@
     <string name="update_tap_to_view">Chạm để cập nhật</string>
     <string name="update_download_apk">Tải APK</string>
     <string name="about_github_repo">Mã nguồn GitHub</string>
+
+    <!-- Kênh riêng tư & Quyền chạy nền -->
+    <string name="peer_creator_only_hint">Chỉ hiện Saved Messages &amp; kênh riêng tư do bạn tạo</string>
+    <string name="peer_refresh_desc">Làm mới danh sách kênh</string>
+    <string name="peer_private_channel_owned">Kênh riêng tư (Của bạn)</string>
+    <string name="peer_create_channel_action">Tạo kênh lưu trữ riêng tư</string>
+    <string name="peer_create_channel_title">Tạo kênh lưu trữ riêng tư</string>
+    <string name="peer_create_channel_desc">Tạo một kênh Telegram riêng tư thuộc sở hữu của bạn (không có liên kết công khai).</string>
+    <string name="peer_create_channel_hint">VD: Kho lưu trữ NexoCloud</string>
+
+    <string name="bg_perm_dialog_title">Cấp quyền chạy nền</string>
+    <string name="bg_perm_dialog_desc">Cho phép thông báo và chạy nền không giới hạn pin để NexoCloud tải lên, tải xuống và sao lưu ảnh ổn định ngay cả khi tắt màn hình.</string>
+    <string name="bg_perm_notif_label">Thông báo tiến trình chạy nền</string>
+    <string name="bg_perm_battery_label">Chạy nền không giới hạn pin</string>
+    <string name="bg_perm_allow">Cấp quyền</string>
+    <string name="bg_perm_open_settings">Cài đặt</string>
+    <string name="bg_perm_done">Xong</string>
+    <string name="bg_perm_later">Để sau</string>
+    <string name="bg_perm_granted">Đã cấp</string>
+    <string name="bg_perm_not_granted">Chạm để cấp</string>
+    <string name="bg_perm_battery_unrestricted">Không giới hạn</string>
+    <string name="bg_perm_battery_optimized">Đang tối ưu (chạm)</string>
+    <string name="notif_channel_transfers_name">Truyền tải &amp; Sao lưu nền</string>
+    <string name="notif_channel_transfers_desc">Duy trì tải tệp lên Telegram và tự động sao lưu trong nền.</string>
+    <string name="auto_backup_notif_title">NexoCloud Tự động sao lưu</string>
+    <string name="auto_backup_notif_text">Đang quét và tải media mới lên Cloud…</string>
+
+    <string name="delete_source_blocked_os">Đã tải lên Cloud, nhưng hệ điều hành chặn xóa %1$s</string>
+    <string name="delete_source_blocked_photopicker">Đã tải %1$s. Trình chọn ảnh Android chỉ cho đọc — hãy dùng mục \"Mọi loại tệp\" để xóa bản gốc.</string>
+    <string name="upload_photopicker_delete_hint">Trình chọn ảnh Android chỉ cấp quyền đọc nên không thể tự xóa file gốc. Chọn lại qua Trình quản lý tệp hệ thống để xóa được file gốc.</string>
+    <string name="upload_repick_system_files">Chọn lại qua Tệp hệ thống</string>
 </resources>

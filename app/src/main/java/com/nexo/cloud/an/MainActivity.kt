@@ -25,11 +25,24 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.toRoute
+import com.nexo.cloud.an.core.model.TelegramAuthState
 import com.nexo.cloud.an.core.security.BiometricHelper
+import com.nexo.cloud.an.core.transfer.TransferUserNotice
+import com.nexo.cloud.an.core.util.BackgroundPermissionHelper
 import com.nexo.cloud.an.ui.components.AppLockOverlayScreen
+import com.nexo.cloud.an.ui.components.BackgroundPermissionPromptDialog
 import com.nexo.cloud.an.ui.components.UpdateCheckDialog
 import com.nexo.cloud.an.ui.screens.*
 import com.nexo.cloud.an.ui.theme.NexoCloudTheme
@@ -77,6 +90,79 @@ class MainActivity : AppCompatActivity() {
             val isCheckingUpdates by vm.isCheckingUpdates.collectAsStateWithLifecycle()
             val updateCheckResult by vm.updateCheckResult.collectAsStateWithLifecycle()
             val availableUpdate by vm.availableUpdate.collectAsStateWithLifecycle()
+            val isRefreshingPeers by vm.isRefreshingPeers.collectAsStateWithLifecycle()
+            val isCreatingChannel by vm.isCreatingChannel.collectAsStateWithLifecycle()
+
+            val lifecycleOwner = LocalLifecycleOwner.current
+            var hasNotifPerm by remember {
+                mutableStateOf(BackgroundPermissionHelper.hasNotificationPermission(this@MainActivity))
+            }
+            var hasUnrestrictedBattery by remember {
+                mutableStateOf(BackgroundPermissionHelper.isIgnoringBatteryOptimizations(this@MainActivity))
+            }
+            var showBackgroundPermDialog by remember { mutableStateOf(false) }
+
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        hasNotifPerm = BackgroundPermissionHelper.hasNotificationPermission(this@MainActivity)
+                        hasUnrestrictedBattery = BackgroundPermissionHelper.isIgnoringBatteryOptimizations(this@MainActivity)
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            val notificationLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                hasNotifPerm = granted || BackgroundPermissionHelper.hasNotificationPermission(this@MainActivity)
+            }
+
+            val pendingDeleteQueue = remember {
+                mutableStateListOf<TransferUserNotice.SourceDeleteRequiresPermission>()
+            }
+            var activeDeleteRequest by remember {
+                mutableStateOf<TransferUserNotice.SourceDeleteRequiresPermission?>(null)
+            }
+
+            val sourceDeleteLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartIntentSenderForResult()
+            ) { result ->
+                val current = activeDeleteRequest
+                activeDeleteRequest = null
+                if (current != null) {
+                    if (result.resultCode == Activity.RESULT_OK) {
+                        if (current.retryDirectDeleteAfterGrant) {
+                            vm.retryDeleteAfterSecurityGrant(current.uri)
+                        }
+                    } else {
+                        vm.notifySourceDeleteBlocked(current.fileName, current.isReadOnlyPhotoPicker)
+                    }
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                vm.pendingSourceDeletes.collect { req ->
+                    pendingDeleteQueue.add(req)
+                }
+            }
+
+            LaunchedEffect(pendingDeleteQueue.size, activeDeleteRequest) {
+                if (activeDeleteRequest == null && pendingDeleteQueue.isNotEmpty()) {
+                    val next = pendingDeleteQueue.removeAt(0)
+                    val sender = next.intentSender
+                    if (sender != null) {
+                        activeDeleteRequest = next
+                        runCatching {
+                            sourceDeleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                        }.onFailure {
+                            activeDeleteRequest = null
+                            vm.notifySourceDeleteBlocked(next.fileName, next.isReadOnlyPhotoPicker)
+                        }
+                    }
+                }
+            }
 
             val snackbarHostState = remember { SnackbarHostState() }
             LaunchedEffect(Unit) {
@@ -88,6 +174,24 @@ class MainActivity : AppCompatActivity() {
             LaunchedEffect(preferences.onboardingCompleted, appLocked, preferences.autoUpdateEnabled) {
                 if (preferences.onboardingCompleted && !appLocked && preferences.autoUpdateEnabled) {
                     vm.maybeRunAutoUpdateCheck()
+                }
+            }
+
+            LaunchedEffect(
+                preferences.onboardingCompleted,
+                appLocked,
+                preferences.backgroundPermissionPrompted
+            ) {
+                if (preferences.onboardingCompleted && !appLocked && !preferences.backgroundPermissionPrompted) {
+                    val notifOk = BackgroundPermissionHelper.hasNotificationPermission(this@MainActivity)
+                    val batteryOk = BackgroundPermissionHelper.isIgnoringBatteryOptimizations(this@MainActivity)
+                    if (!notifOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    if (!notifOk || !batteryOk) {
+                        showBackgroundPermDialog = true
+                    }
+                    vm.markBackgroundPermissionPrompted()
                 }
             }
 
@@ -226,7 +330,11 @@ class MainActivity : AppCompatActivity() {
                                         },
                                         onOpenUpdateDialog = { vm.openAvailableUpdateDialog() },
                                         onDismissUpdateBanner = { vm.dismissAvailableUpdateBanner() },
-                                        onEnsureThumbnail = { vm.ensureThumbnail(it) }
+                                        onEnsureThumbnail = { vm.ensureThumbnail(it) },
+                                        isRefreshingPeers = isRefreshingPeers,
+                                        isCreatingChannel = isCreatingChannel,
+                                        onRefreshPeers = { vm.refreshPeers() },
+                                        onCreatePrivateChannel = { title -> vm.createPrivateChannel(title) }
                                     )
                                 }
                                 composable<NexoRoute.Files> {
@@ -296,7 +404,12 @@ class MainActivity : AppCompatActivity() {
                                         onDeleteFile = { id, choice -> vm.deleteFile(id, choice) },
                                         onDeleteSelectedFiles = { vm.deleteSelectedFiles(it) },
                                         onSyncNow = { vm.syncCurrentPeer() },
-                                        onEnsureThumbnail = { vm.ensureThumbnail(it) }
+                                        onEnsureThumbnail = { vm.ensureThumbnail(it) },
+                                        isConnected = authState is TelegramAuthState.Connected,
+                                        isRefreshingPeers = isRefreshingPeers,
+                                        isCreatingChannel = isCreatingChannel,
+                                        onRefreshPeers = { vm.refreshPeers() },
+                                        onCreatePrivateChannel = { title -> vm.createPrivateChannel(title) }
                                     )
                                 }
                                 composable<NexoRoute.Transfers> {
@@ -355,7 +468,11 @@ class MainActivity : AppCompatActivity() {
                                         onNotificationsChange = { vm.setNotifications(it) },
                                         onAutoDownloadChange = { vm.setAutoDownload(it) },
                                         onConfirmDeleteChange = { vm.setConfirmBeforeDelete(it) },
-                                        onReplayTutorial = { vm.replayTutorial() }
+                                        onReplayTutorial = { vm.replayTutorial() },
+                                        isRefreshingPeers = isRefreshingPeers,
+                                        isCreatingChannel = isCreatingChannel,
+                                        onRefreshPeers = { vm.refreshPeers() },
+                                        onCreatePrivateChannel = { title -> vm.createPrivateChannel(title) }
                                     )
                                 }
                                 composable<NexoRoute.Preview> { entry ->
@@ -394,6 +511,24 @@ class MainActivity : AppCompatActivity() {
                                 }
                             },
                             onDismiss = { vm.dismissUpdateDialog() }
+                        )
+                    }
+
+                    if (showBackgroundPermDialog) {
+                        BackgroundPermissionPromptDialog(
+                            hasNotificationPermission = hasNotifPerm,
+                            hasUnrestrictedBattery = hasUnrestrictedBattery,
+                            onRequestNotification = {
+                                if (!hasNotifPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    BackgroundPermissionHelper.openAppNotificationSettings(this@MainActivity)
+                                }
+                            },
+                            onOpenBatterySettings = {
+                                BackgroundPermissionHelper.openBatteryOptimizationSettings(this@MainActivity)
+                            },
+                            onDismiss = { showBackgroundPermDialog = false }
                         )
                     }
                 }

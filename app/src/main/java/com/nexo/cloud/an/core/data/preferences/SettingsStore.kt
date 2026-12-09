@@ -48,7 +48,8 @@ data class AppPreferences(
     val autoPhotoBackupFolderLabel: String = "",
     val autoPhotoBackupWifiOnly: Boolean = true,
     val autoPhotoBackupDeleteOriginal: Boolean = false,
-    val autoPhotoBackupLastRunAt: Long = 0L
+    val autoPhotoBackupLastRunAt: Long = 0L,
+    val backgroundPermissionPrompted: Boolean = false
 ) {
     companion object {
         // Safe ceiling under Telegram's 2 GB per-file upload limit for standard accounts
@@ -89,6 +90,7 @@ class SettingsStore(private val context: Context) {
         val AUTO_PHOTO_BACKUP_WIFI_ONLY = booleanPreferencesKey("auto_photo_backup_wifi_only")
         val AUTO_PHOTO_BACKUP_DELETE_ORIG = booleanPreferencesKey("auto_photo_backup_delete_orig")
         val AUTO_PHOTO_BACKUP_LAST_RUN = longPreferencesKey("auto_photo_backup_last_run")
+        val BACKGROUND_PERMISSION_PROMPTED = booleanPreferencesKey("background_permission_prompted")
     }
 
     val preferences: Flow<AppPreferences> = context.nexoDataStore.data.map { prefs ->
@@ -128,7 +130,8 @@ class SettingsStore(private val context: Context) {
             autoPhotoBackupFolderLabel = prefs[Keys.AUTO_PHOTO_BACKUP_FOLDER_LABEL] ?: "",
             autoPhotoBackupWifiOnly = prefs[Keys.AUTO_PHOTO_BACKUP_WIFI_ONLY] ?: true,
             autoPhotoBackupDeleteOriginal = prefs[Keys.AUTO_PHOTO_BACKUP_DELETE_ORIG] ?: false,
-            autoPhotoBackupLastRunAt = prefs[Keys.AUTO_PHOTO_BACKUP_LAST_RUN] ?: 0L
+            autoPhotoBackupLastRunAt = prefs[Keys.AUTO_PHOTO_BACKUP_LAST_RUN] ?: 0L,
+            backgroundPermissionPrompted = prefs[Keys.BACKGROUND_PERMISSION_PROMPTED] ?: false
         )
     }
 
@@ -257,5 +260,9 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setAutoPhotoBackupLastRunAt(timestamp: Long) {
         context.nexoDataStore.edit { it[Keys.AUTO_PHOTO_BACKUP_LAST_RUN] = timestamp }
+    }
+
+    suspend fun setBackgroundPermissionPrompted(prompted: Boolean) {
+        context.nexoDataStore.edit { it[Keys.BACKGROUND_PERMISSION_PROMPTED] = prompted }
     }
 }

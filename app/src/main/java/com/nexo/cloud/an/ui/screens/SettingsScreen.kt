@@ -1,7 +1,9 @@
 package com.nexo.cloud.an.ui.screens
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -28,6 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexo.cloud.an.BuildConfig
 import com.nexo.cloud.an.R
 import com.nexo.cloud.an.core.data.preferences.AppPreferences
@@ -37,6 +42,7 @@ import com.nexo.cloud.an.core.model.StoragePeer
 import com.nexo.cloud.an.core.model.TelegramAuthState
 import com.nexo.cloud.an.core.model.ThemeMode
 import com.nexo.cloud.an.core.update.AppUpdateChecker
+import com.nexo.cloud.an.core.util.BackgroundPermissionHelper
 import com.nexo.cloud.an.ui.components.AboutAppDialog
 import com.nexo.cloud.an.ui.components.FeatureDiscoveryBanner
 import com.nexo.cloud.an.ui.components.PeerPickerBottomSheet
@@ -87,9 +93,38 @@ fun SettingsScreen(
     onNotificationsChange: (Boolean) -> Unit,
     onAutoDownloadChange: (Boolean) -> Unit,
     onConfirmDeleteChange: (Boolean) -> Unit,
-    onReplayTutorial: () -> Unit
+    onReplayTutorial: () -> Unit,
+    isRefreshingPeers: Boolean = false,
+    isCreatingChannel: Boolean = false,
+    onRefreshPeers: () -> Unit = {},
+    onCreatePrivateChannel: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasNotifPerm by remember {
+        mutableStateOf(BackgroundPermissionHelper.hasNotificationPermission(context))
+    }
+    var hasUnrestrictedBattery by remember {
+        mutableStateOf(BackgroundPermissionHelper.isIgnoringBatteryOptimizations(context))
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotifPerm = BackgroundPermissionHelper.hasNotificationPermission(context)
+                hasUnrestrictedBattery = BackgroundPermissionHelper.isIgnoringBatteryOptimizations(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotifPerm = granted || BackgroundPermissionHelper.hasNotificationPermission(context)
+    }
+
     var showAuthSheet by remember { mutableStateOf(false) }
     var showPeerSheet by remember { mutableStateOf(false) }
     var showThemeMenu by remember { mutableStateOf(false) }
@@ -112,11 +147,16 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
+            val rwFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
+                context.contentResolver.takePersistableUriPermission(uri, rwFlags)
+            }.onFailure {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
             }
             val label = DocumentFile.fromTreeUri(context, uri)?.name ?: uri.lastPathSegment ?: "Selected Folder"
             onSelectAutoBackupFolder(uri, label)
@@ -265,7 +305,12 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = stringResource(R.string.auto_backup_enable),
                     checked = preferences.autoPhotoBackupEnabled,
-                    onCheckedChange = onAutoPhotoBackupChange
+                    onCheckedChange = { enabled ->
+                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotifPerm) {
+                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        onAutoPhotoBackupChange(enabled)
+                    }
                 )
                 SettingsDivider()
                 SettingsRow(
@@ -504,19 +549,59 @@ fun SettingsScreen(
             }
         }
 
-        // Other preferences
+        // Other preferences & Background Permissions
         item {
             SettingsGroup(title = stringResource(R.string.section_other)) {
                 SettingsSwitchRow(
                     title = stringResource(R.string.pref_background),
                     checked = preferences.backgroundTransferEnabled,
-                    onCheckedChange = onBackgroundTransferChange
+                    onCheckedChange = { enabled ->
+                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotifPerm) {
+                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        onBackgroundTransferChange(enabled)
+                    }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.BatteryChargingFull,
+                    iconBg = if (hasUnrestrictedBattery) NexoColors.PastelAudio else NexoColors.PastelDoc,
+                    iconTint = if (hasUnrestrictedBattery) NexoColors.SuccessGreen else Color(0xFFE68A2E),
+                    title = stringResource(R.string.bg_perm_battery_label),
+                    trailingText = stringResource(
+                        if (hasUnrestrictedBattery) R.string.bg_perm_battery_unrestricted
+                        else R.string.bg_perm_battery_optimized
+                    ),
+                    onClick = { BackgroundPermissionHelper.openBatteryOptimizationSettings(context) }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.NotificationsActive,
+                    iconBg = if (hasNotifPerm) NexoColors.PastelAudio else NexoColors.PastelDoc,
+                    iconTint = if (hasNotifPerm) NexoColors.SuccessGreen else Color(0xFFE68A2E),
+                    title = stringResource(R.string.bg_perm_notif_label),
+                    trailingText = stringResource(
+                        if (hasNotifPerm) R.string.bg_perm_granted
+                        else R.string.bg_perm_not_granted
+                    ),
+                    onClick = {
+                        if (!hasNotifPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            BackgroundPermissionHelper.openAppNotificationSettings(context)
+                        }
+                    }
                 )
                 SettingsDivider()
                 SettingsSwitchRow(
                     title = stringResource(R.string.pref_notifications),
                     checked = preferences.notificationsEnabled,
-                    onCheckedChange = onNotificationsChange
+                    onCheckedChange = { enabled ->
+                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotifPerm) {
+                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        onNotificationsChange(enabled)
+                    }
                 )
                 SettingsDivider()
                 SettingsSwitchRow(
@@ -657,6 +742,11 @@ fun SettingsScreen(
         PeerPickerBottomSheet(
             peers = availablePeers,
             activePeerId = preferences.activePeerId,
+            isConnected = authState is TelegramAuthState.Connected,
+            isRefreshing = isRefreshingPeers,
+            isCreatingChannel = isCreatingChannel,
+            onRefreshPeers = onRefreshPeers,
+            onCreatePrivateChannel = onCreatePrivateChannel,
             onSelectPeer = onSwitchPeer,
             onDismiss = { showPeerSheet = false }
         )

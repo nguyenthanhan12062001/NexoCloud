@@ -249,12 +249,21 @@ class TdLibTelegramGateway(private val context: Context) : TelegramGateway {
         return sendRaw(TdApi.LogOut()).map { }
     }
 
+    private suspend fun preloadChatList(chatList: TdApi.ChatList) {
+        repeat(5) {
+            val res = sendRaw(TdApi.LoadChats(chatList, 100))
+            if (res.isFailure) return
+        }
+    }
+
     override suspend fun refreshPeers(): List<StoragePeer> {
         val resultPeers = mutableListOf<StoragePeer>()
+        var savedChatId: Long? = null
         val meObj = sendRaw(TdApi.GetMe()).getOrNull() as? TdApi.User
         if (meObj != null) {
             val savedChat = sendRaw(TdApi.CreatePrivateChat(meObj.id, false)).getOrNull() as? TdApi.Chat
             if (savedChat != null) {
+                savedChatId = savedChat.id
                 resultPeers.add(
                     StoragePeer(
                         peerId = savedChat.id,
@@ -265,17 +274,27 @@ class TdLibTelegramGateway(private val context: Context) : TelegramGateway {
                 )
             }
         }
-        val chatsObj = sendRaw(TdApi.GetChats(TdApi.ChatListMain(), 100)).getOrNull() as? TdApi.Chats
-        chatsObj?.chatIds?.forEach { chatId ->
-            val chat = sendRaw(TdApi.GetChat(chatId)).getOrNull() as? TdApi.Chat ?: return@forEach
+
+        preloadChatList(TdApi.ChatListMain())
+        preloadChatList(TdApi.ChatListArchive())
+
+        val candidateChatIds = LinkedHashSet<Long>()
+        val mainChats = sendRaw(TdApi.GetChats(TdApi.ChatListMain(), 100)).getOrNull() as? TdApi.Chats
+        mainChats?.chatIds?.forEach { candidateChatIds.add(it) }
+        val archiveChats = sendRaw(TdApi.GetChats(TdApi.ChatListArchive(), 100)).getOrNull() as? TdApi.Chats
+        archiveChats?.chatIds?.forEach { candidateChatIds.add(it) }
+
+        val privateChannels = mutableListOf<StoragePeer>()
+        for (chatId in candidateChatIds) {
+            if (chatId == savedChatId) continue
+            val chat = sendRaw(TdApi.GetChat(chatId)).getOrNull() as? TdApi.Chat ?: continue
             val type = chat.type
             if (type is TdApi.ChatTypeSupergroup && type.isChannel) {
                 val sg = sendRaw(TdApi.GetSupergroup(type.supergroupId)).getOrNull() as? TdApi.Supergroup
-                val isOwnerOrAdmin = sg?.status is TdApi.ChatMemberStatusCreator ||
-                    sg?.status is TdApi.ChatMemberStatusAdministrator
-                val isPrivate = sg?.usernames?.activeUsernames.isNullOrEmpty()
-                if (isOwnerOrAdmin && isPrivate) {
-                    resultPeers.add(
+                val isCreator = sg?.status is TdApi.ChatMemberStatusCreator
+                val activeUsernames = sg?.usernames?.activeUsernames?.toList()
+                if (isCreatorOwnedPrivateChannel(type.isChannel, isCreator, activeUsernames)) {
+                    privateChannels.add(
                         StoragePeer(
                             peerId = chat.id,
                             title = chat.title.ifBlank { "Private Channel" },
@@ -286,8 +305,46 @@ class TdLibTelegramGateway(private val context: Context) : TelegramGateway {
                 }
             }
         }
+
+        resultPeers.addAll(privateChannels.sortedBy { it.title.lowercase() })
         _availablePeers.value = resultPeers
         return resultPeers
+    }
+
+    override suspend fun createPrivateStorageChannel(
+        title: String,
+        description: String
+    ): Result<StoragePeer> {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Channel name cannot be empty"))
+        }
+        val req = TdApi.CreateNewSupergroupChat(
+            cleanTitle,
+            false, // isForum
+            true,  // isChannel
+            description.trim(),
+            null,  // location
+            0,     // messageAutoDeleteTime
+            false  // forImport
+        )
+        val res = sendRaw(req)
+        if (res.isFailure) {
+            return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Unable to create channel"))
+        }
+        val chat = res.getOrNull() as? TdApi.Chat
+            ?: return Result.failure(IllegalStateException("Unexpected channel response"))
+        val created = StoragePeer(
+            peerId = chat.id,
+            title = chat.title.ifBlank { cleanTitle },
+            type = PeerType.PRIVATE_CHANNEL,
+            username = null
+        )
+        val refreshed = refreshPeers()
+        if (refreshed.none { it.peerId == created.peerId }) {
+            _availablePeers.value = refreshed + created
+        }
+        return Result.success(created)
     }
 
     override suspend fun fetchHistoryBatch(
@@ -601,6 +658,14 @@ class TdLibTelegramGateway(private val context: Context) : TelegramGateway {
                     mime?.contains("pdf") == true || mime?.startsWith("text/") == true -> MediaCategory.DOCUMENT
                 else -> MediaCategory.OTHER
             }
+        }
+
+        fun isCreatorOwnedPrivateChannel(
+            isChannel: Boolean,
+            isCreator: Boolean,
+            activeUsernames: List<String>?
+        ): Boolean {
+            return isChannel && isCreator && activeUsernames.isNullOrEmpty()
         }
     }
 }

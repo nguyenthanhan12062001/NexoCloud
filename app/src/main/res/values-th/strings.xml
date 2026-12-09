@@ -198,4 +198,34 @@
     <string name="update_tap_to_view">แตะเพื่ออัปเดต</string>
     <string name="update_download_apk">ดาวน์โหลด APK</string>
     <string name="about_github_repo">คลังโค้ด GitHub</string>
+
+    <string name="peer_creator_only_hint">แสดงเฉพาะ Saved Messages และช่องส่วนตัวที่คุณสร้าง</string>
+    <string name="peer_refresh_desc">รีเฟรชรายการช่อง</string>
+    <string name="peer_private_channel_owned">ช่องส่วนตัว (ของคุณ)</string>
+    <string name="peer_create_channel_action">สร้างช่องจัดเก็บส่วนตัว</string>
+    <string name="peer_create_channel_title">สร้างช่องจัดเก็บส่วนตัวใหม่</string>
+    <string name="peer_create_channel_desc">สร้างช่อง Telegram ส่วนตัวของคุณเองโดยไม่มีชื่อผู้ใช้สาธารณะ</string>
+    <string name="peer_create_channel_hint">เช่น NexoCloud Vault</string>
+
+    <string name="bg_perm_dialog_title">อนุญาตการทำงานเบื้องหลัง</string>
+    <string name="bg_perm_dialog_desc">อนุญาตการแจ้งเตือนและแบตเตอรี่แบบไม่จำกัด เพื่อให้ NexoCloud อัปโหลดและสำรองข้อมูลอัตโนมัติในเบื้องหลังได้ต่อเนื่อง</string>
+    <string name="bg_perm_notif_label">การแจ้งเตือนการทำงานเบื้องหลัง</string>
+    <string name="bg_perm_battery_label">แบตเตอรี่เบื้องหลังไม่จำกัด</string>
+    <string name="bg_perm_allow">อนุญาต</string>
+    <string name="bg_perm_open_settings">ตั้งค่า</string>
+    <string name="bg_perm_done">เสร็จสิ้น</string>
+    <string name="bg_perm_later">ภายหลัง</string>
+    <string name="bg_perm_granted">อนุญาตแล้ว</string>
+    <string name="bg_perm_not_granted">แตะเพื่ออนุญาต</string>
+    <string name="bg_perm_battery_unrestricted">ไม่จำกัด</string>
+    <string name="bg_perm_battery_optimized">ปรับให้เหมาะสม (แตะ)</string>
+    <string name="notif_channel_transfers_name">การโอนย้ายและสำรองข้อมูลเบื้องหลัง</string>
+    <string name="notif_channel_transfers_desc">รักษาการทำงานอัปโหลดและการสำรองข้อมูลอัตโนมัติบน Telegram ในเบื้องหลัง</string>
+    <string name="auto_backup_notif_title">NexoCloud สำรองข้อมูลอัตโนมัติ</string>
+    <string name="auto_backup_notif_text">กำลังสแกนและอัปโหลดสื่อใหม่ในเบื้องหลัง…</string>
+
+    <string name="delete_source_blocked_os">อัปโหลดขึ้น Cloud สำเร็จ แต่ระบบปฏิเสธการลบ %1$s</string>
+    <string name="delete_source_blocked_photopicker">อัปโหลด %1$s แล้ว ตัวเลือกรูปภาพ Android อ่านได้อย่างเดียว — ใช้ \"ไฟล์/เอกสารใดก็ได้\" เพื่อลบต้นฉบับ</string>
+    <string name="upload_photopicker_delete_hint">รายการจากตัวเลือกรูปภาพ Android อ่านได้อย่างเดียว ไม่สามารถลบต้นฉบับได้ เลือกใหม่ผ่านไฟล์ระบบเพื่อลบต้นฉบับ</string>
+    <string name="upload_repick_system_files">เลือกใหม่ผ่านไฟล์ระบบ</string>
 </resources>

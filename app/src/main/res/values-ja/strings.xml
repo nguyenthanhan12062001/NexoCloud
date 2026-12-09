@@ -198,4 +198,34 @@
     <string name="update_tap_to_view">タップして更新</string>
     <string name="update_download_apk">APK をダウンロード</string>
     <string name="about_github_repo">GitHub リポジトリ</string>
+
+    <string name="peer_creator_only_hint">Saved Messages と自分が作成したプライベートチャンネルのみ表示</string>
+    <string name="peer_refresh_desc">チャンネルを更新</string>
+    <string name="peer_private_channel_owned">プライベートチャンネル（所有）</string>
+    <string name="peer_create_channel_action">新しいプライベートチャンネルを作成</string>
+    <string name="peer_create_channel_title">新規プライベート保存チャンネル</string>
+    <string name="peer_create_channel_desc">公開ユーザー名のない自分専用の Telegram チャンネルを作成します。</string>
+    <string name="peer_create_channel_hint">例: NexoCloud Vault</string>
+
+    <string name="bg_perm_dialog_title">バックグラウンド実行を許可</string>
+    <string name="bg_perm_dialog_desc">アプリを閉じてもアップロードや自動バックアップが止まらないよう、通知とバッテリー制限解除を許可してください。</string>
+    <string name="bg_perm_notif_label">バックグラウンド転送の通知</string>
+    <string name="bg_perm_battery_label">バッテリー最適化の除外</string>
+    <string name="bg_perm_allow">許可</string>
+    <string name="bg_perm_open_settings">設定</string>
+    <string name="bg_perm_done">完了</string>
+    <string name="bg_perm_later">後で</string>
+    <string name="bg_perm_granted">許可済み</string>
+    <string name="bg_perm_not_granted">タップして許可</string>
+    <string name="bg_perm_battery_unrestricted">制限なし</string>
+    <string name="bg_perm_battery_optimized">最適化（タップ）</string>
+    <string name="notif_channel_transfers_name">バックグラウンド転送・バックアップ</string>
+    <string name="notif_channel_transfers_desc">Telegram へのアップロードや自動バックアップをバックグラウンドで維持します。</string>
+    <string name="auto_backup_notif_title">NexoCloud 自動バックアップ</string>
+    <string name="auto_backup_notif_text">新しいメディアをスキャンしてアップロード中…</string>
+
+    <string name="delete_source_blocked_os">アップロードは完了しましたが、OS により %1$s の削除がブロックされました</string>
+    <string name="delete_source_blocked_photopicker">%1$s をアップロードしました。Photo Picker は読み取り専用のため、元ファイルを削除するには「ファイル / ドキュメント」から選択してください。</string>
+    <string name="upload_photopicker_delete_hint">Photo Picker の項目は読み取り専用のため元ファイルを削除できません。削除するにはシステムファイルから再選択してください。</string>
+    <string name="upload_repick_system_files">システムファイルから再選択</string>
 </resources>

@@ -2,12 +2,12 @@
   "activeChannel": "stable",
   "minimumSupportedVersionCode": 1,
   "stable": {
-    "versionName": "1.1.0",
-    "versionCode": 3,
+    "versionName": "1.2.0",
+    "versionCode": 4,
     "releaseDate": "2026-12-09",
-    "tag": "v1.1.0",
+    "tag": "v1.2.0",
     "commitSha": "",
-    "releaseNotes": "Added Auto-Update Check (Stable/Beta via GitHub Releases), Dual Cloud + Device Storage Dashboard, Configurable Per-File Upload Limit (up to 2 GB Telegram max), Biometric & PIN App Lock + Private Vault Folders, SHA-256 Duplicate Detection, SAF Auto Photo Backup, Soft Trash (30-day recovery) + Auto Metadata Sync, and Smart Filters with editable tags."
+    "releaseNotes": "Added Creator-Only Private Channel Storage (loads Main & Archive Telegram lists, excludes channels owned by others, 1-tap private channel creation & refresh), Background Execution & Notification Permissions (dataSync WorkManager foreground mode + battery optimization settings), and improved thumbnail generation for uploaded files."
   },
   "beta": {
     "versionName": "1.0.0-beta.1",
@@ -18,6 +18,15 @@
     "releaseNotes": "Initial beta candidate for NexoCloud."
   },
   "history": [
+    {
+      "channel": "stable",
+      "versionName": "1.2.0",
+      "versionCode": 4,
+      "releaseDate": "2026-12-09",
+      "tag": "v1.2.0",
+      "commitSha": "",
+      "notes": "Creator-only Private Channel Storage (Main & Archive scan + 1-tap channel creation & refresh), runtime Background Execution & Notification permissions (dataSync foreground support + battery settings), and upload thumbnail generation."
+    },
     {
       "channel": "stable",
       "versionName": "1.1.0",

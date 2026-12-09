@@ -1,9 +1,14 @@
 package com.nexo.cloud.an.core.transfer
 
+import android.app.RecoverableSecurityException
+import android.content.ContentUris
 import android.content.Context
+import android.content.IntentSender
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.nexo.cloud.an.core.data.local.ActivityDao
 import com.nexo.cloud.an.core.data.local.ActivityEntity
@@ -34,7 +39,13 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 sealed interface TransferUserNotice {
-    data class SourceDeleteRequiresPermission(val uri: Uri, val fileName: String) : TransferUserNotice
+    data class SourceDeleteRequiresPermission(
+        val uri: Uri,
+        val fileName: String,
+        val intentSender: IntentSender? = null,
+        val retryDirectDeleteAfterGrant: Boolean = false,
+        val isReadOnlyPhotoPicker: Boolean = false
+    ) : TransferUserNotice
     data class Info(val message: String) : TransferUserNotice
 }
 
@@ -539,15 +550,90 @@ class TransferManager(
         }.getOrDefault(false)
         if (deletedByDocs) return
 
-        val deletedDirectly = runCatching {
-            context.contentResolver.delete(uri, null, null) > 0
-        }.getOrDefault(false)
-        if (!deletedDirectly) {
-            _notices.emit(TransferUserNotice.SourceDeleteRequiresPermission(uri, fileName))
+        val mediaUri = resolveMediaStoreUri(context, uri)
+        val deleteTarget = mediaUri ?: uri
+
+        var recoverableSender: IntentSender? = null
+        val deletedDirectly = try {
+            context.contentResolver.delete(deleteTarget, null, null) > 0
+        } catch (sec: SecurityException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && sec is RecoverableSecurityException) {
+                recoverableSender = sec.userAction.actionIntent.intentSender
+            }
+            false
+        } catch (_: Throwable) {
+            false
         }
+        if (deletedDirectly) return
+
+        if (recoverableSender != null) {
+            _notices.emit(
+                TransferUserNotice.SourceDeleteRequiresPermission(
+                    uri = deleteTarget,
+                    fileName = fileName,
+                    intentSender = recoverableSender,
+                    retryDirectDeleteAfterGrant = true,
+                    isReadOnlyPhotoPicker = false
+                )
+            )
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && mediaUri != null) {
+            val deleteIntentSender = runCatching {
+                MediaStore.createDeleteRequest(context.contentResolver, listOf(mediaUri)).intentSender
+            }.getOrNull()
+            if (deleteIntentSender != null) {
+                _notices.emit(
+                    TransferUserNotice.SourceDeleteRequiresPermission(
+                        uri = mediaUri,
+                        fileName = fileName,
+                        intentSender = deleteIntentSender,
+                        retryDirectDeleteAfterGrant = false,
+                        isReadOnlyPhotoPicker = false
+                    )
+                )
+                return
+            }
+        }
+
+        _notices.emit(
+            TransferUserNotice.SourceDeleteRequiresPermission(
+                uri = uri,
+                fileName = fileName,
+                intentSender = null,
+                retryDirectDeleteAfterGrant = false,
+                isReadOnlyPhotoPicker = isReadOnlyPhotoPickerUri(uri)
+            )
+        )
     }
 
     companion object {
         const val TELEGRAM_MAX_FILE_BYTES = 2000L * 1024L * 1024L
+
+        fun isReadOnlyPhotoPickerUri(uri: Uri): Boolean {
+            return uri.authority == MediaStore.AUTHORITY &&
+                uri.pathSegments.firstOrNull()?.startsWith("picker") == true
+        }
+
+        fun resolveMediaStoreUri(context: Context, uri: Uri): Uri? {
+            if (uri.authority == MediaStore.AUTHORITY) {
+                return if (isReadOnlyPhotoPickerUri(uri)) null else uri
+            }
+            if (uri.authority == "com.android.providers.media.documents" && DocumentsContract.isDocumentUri(context, uri)) {
+                val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+                val parts = docId.split(":")
+                if (parts.size == 2) {
+                    val id = parts[1].toLongOrNull() ?: return null
+                    return when (parts[0]) {
+                        "image" -> ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+                        "video" -> ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+                        "audio" -> ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+                        else -> null
+                    }
+                }
+            }
+            return null
+        }
     }
 }

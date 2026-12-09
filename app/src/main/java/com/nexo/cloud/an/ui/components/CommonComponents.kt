@@ -35,6 +35,7 @@ import com.nexo.cloud.an.R
 import com.nexo.cloud.an.core.data.local.FileEntity
 import com.nexo.cloud.an.core.data.local.FolderEntity
 import com.nexo.cloud.an.core.model.*
+import com.nexo.cloud.an.core.transfer.TransferManager
 import com.nexo.cloud.an.ui.theme.NexoColors
 import com.nexo.cloud.an.ui.util.Formatters
 import com.nexo.cloud.an.ui.viewmodel.PendingUploadItem
@@ -329,18 +330,57 @@ fun FeatureDiscoveryBanner(
 fun PeerPickerBottomSheet(
     peers: List<StoragePeer>,
     activePeerId: Long,
+    isConnected: Boolean = true,
+    isRefreshing: Boolean = false,
+    isCreatingChannel: Boolean = false,
+    onRefreshPeers: () -> Unit = {},
+    onCreatePrivateChannel: (String) -> Unit = {},
     onSelectPeer: (StoragePeer) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var showCreateChannelDialog by remember { mutableStateOf(false) }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Text(
-                text = stringResource(R.string.storage_peer_label),
-                style = MaterialTheme.typography.titleLarge
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.storage_peer_label),
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        text = stringResource(R.string.peer_creator_only_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (isConnected) {
+                    IconButton(
+                        onClick = onRefreshPeers,
+                        enabled = !isRefreshing && !isCreatingChannel,
+                        modifier = Modifier.testTag("peer_refresh_button")
+                    ) {
+                        if (isRefreshing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = stringResource(R.string.peer_refresh_desc),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(12.dp))
             if (peers.isEmpty()) {
                 Text(
@@ -350,59 +390,160 @@ fun PeerPickerBottomSheet(
                     modifier = Modifier.padding(vertical = 16.dp)
                 )
             } else {
-                peers.forEach { peer ->
-                    val selected = peer.peerId == activePeerId
-                    Surface(
-                        onClick = {
-                            onSelectPeer(peer)
-                            onDismiss()
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(14.dp)
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                ) {
+                    items(peers, key = { it.peerId }) { peer ->
+                        val selected = peer.peerId == activePeerId
+                        Surface(
+                            onClick = {
+                                onSelectPeer(peer)
+                                onDismiss()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
                         ) {
-                            Icon(
-                                imageVector = if (peer.type == PeerType.SAVED_MESSAGES) {
-                                    Icons.Outlined.BookmarkBorder
-                                } else {
-                                    Icons.Outlined.Lock
-                                },
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(peer.title, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = if (peer.type == PeerType.SAVED_MESSAGES) {
-                                        stringResource(R.string.peer_saved_messages)
-                                    } else {
-                                        stringResource(R.string.peer_private_channel)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (selected) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(14.dp)
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.CheckCircle,
+                                    imageVector = if (peer.type == PeerType.SAVED_MESSAGES) {
+                                        Icons.Outlined.BookmarkBorder
+                                    } else {
+                                        Icons.Outlined.Lock
+                                    },
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = peer.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (peer.type == PeerType.SAVED_MESSAGES) {
+                                            stringResource(R.string.peer_saved_messages)
+                                        } else {
+                                            stringResource(R.string.peer_private_channel_owned)
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CheckCircle,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+            if (isConnected) {
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = { showCreateChannelDialog = true },
+                    enabled = !isCreatingChannel,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("peer_create_channel_button")
+                ) {
+                    if (isCreatingChannel) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = stringResource(R.string.peer_create_channel_action),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(20.dp))
         }
     }
+
+    if (showCreateChannelDialog) {
+        CreatePrivateChannelDialog(
+            isCreating = isCreatingChannel,
+            onConfirm = { channelName ->
+                onCreatePrivateChannel(channelName)
+                showCreateChannelDialog = false
+                onDismiss()
+            },
+            onDismiss = { showCreateChannelDialog = false }
+        )
+    }
+}
+
+@Composable
+fun CreatePrivateChannelDialog(
+    isCreating: Boolean,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { if (!isCreating) onDismiss() },
+        title = { Text(stringResource(R.string.peer_create_channel_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.peer_create_channel_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    placeholder = { Text(stringResource(R.string.peer_create_channel_hint)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("peer_create_channel_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { if (title.isNotBlank()) onConfirm(title) },
+                enabled = title.isNotBlank() && !isCreating,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.testTag("peer_create_channel_confirm")
+            ) {
+                Text(stringResource(R.string.create))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isCreating) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
 }
 
 @Composable
@@ -518,12 +659,16 @@ fun UploadConfirmationSheet(
     initialFolderId: String?,
     maxUploadFileSizeBytes: Long,
     onStartUpload: (targetFolderId: String?, deleteOriginalAfterUpload: Boolean, skipDuplicates: Boolean) -> Unit,
+    onRepickViaSystemFiles: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     var selectedFolderId by remember { mutableStateOf(initialFolderId) }
     var deleteOriginal by remember { mutableStateOf(false) }
     val duplicateCount = items.count { it.isDuplicate }
     val oversizedCount = items.count { it.exceedsSizeLimit }
+    val hasReadOnlyPhotoPickerItems = remember(items) {
+        items.any { TransferManager.isReadOnlyPhotoPickerUri(it.uri) }
+    }
     val validCount = items.size - oversizedCount
     var skipDuplicates by remember(duplicateCount) { mutableStateOf(duplicateCount > 0) }
     val totalSize = items.filter { !it.exceedsSizeLimit }.sumOf { it.sizeBytes }
@@ -628,26 +773,47 @@ fun UploadConfirmationSheet(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clickable { deleteOriginal = !deleteOriginal }
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                        .testTag("upload_delete_original_toggle")
-                ) {
-                    Checkbox(checked = deleteOriginal, onCheckedChange = { deleteOriginal = it })
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.upload_delete_original),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = stringResource(R.string.upload_delete_original_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                Column(modifier = Modifier.padding(bottom = if (deleteOriginal && hasReadOnlyPhotoPickerItems) 10.dp else 0.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clickable { deleteOriginal = !deleteOriginal }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("upload_delete_original_toggle")
+                    ) {
+                        Checkbox(checked = deleteOriginal, onCheckedChange = { deleteOriginal = it })
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.upload_delete_original),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = stringResource(R.string.upload_delete_original_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (deleteOriginal && hasReadOnlyPhotoPickerItems) {
+                        Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+                            Text(
+                                text = stringResource(R.string.upload_photopicker_delete_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFB54708)
+                            )
+                            if (onRepickViaSystemFiles != null) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = onRepickViaSystemFiles,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(stringResource(R.string.upload_repick_system_files))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1287,6 +1453,96 @@ fun AboutAppDialog(onDismiss: () -> Unit) {
             }
         }
     )
+}
+
+@Composable
+fun BackgroundPermissionPromptDialog(
+    hasNotificationPermission: Boolean,
+    hasUnrestrictedBattery: Boolean,
+    onRequestNotification: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.bg_perm_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = stringResource(R.string.bg_perm_dialog_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                PermissionActionRow(
+                    title = stringResource(R.string.bg_perm_notif_label),
+                    granted = hasNotificationPermission,
+                    actionLabel = stringResource(R.string.bg_perm_allow),
+                    onAction = onRequestNotification
+                )
+                PermissionActionRow(
+                    title = stringResource(R.string.bg_perm_battery_label),
+                    granted = hasUnrestrictedBattery,
+                    actionLabel = stringResource(R.string.bg_perm_open_settings),
+                    onAction = onOpenBatterySettings
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp)) {
+                Text(stringResource(R.string.bg_perm_done))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.bg_perm_later))
+            }
+        }
+    )
+}
+
+@Composable
+private fun PermissionActionRow(
+    title: String,
+    granted: Boolean,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Icon(
+                imageVector = if (granted) Icons.Outlined.CheckCircle else Icons.Outlined.PendingActions,
+                contentDescription = null,
+                tint = if (granted) NexoColors.SuccessGreen else Color(0xFFE68A2E),
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = stringResource(if (granted) R.string.bg_perm_granted else R.string.bg_perm_not_granted),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (granted) NexoColors.SuccessGreen else Color(0xFFE68A2E)
+                )
+            }
+            if (!granted) {
+                Spacer(modifier = Modifier.width(8.dp))
+                TextButton(onClick = onAction) {
+                    Text(actionLabel, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
 }
 
 fun folderColorForKey(key: String): Color = when (key) {

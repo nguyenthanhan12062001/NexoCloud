@@ -69,7 +69,11 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
     onDismissUpdateBanner: () -> Unit,
-    onEnsureThumbnail: (FileEntity) -> Unit = {}
+    onEnsureThumbnail: (FileEntity) -> Unit = {},
+    isRefreshingPeers: Boolean = false,
+    isCreatingChannel: Boolean = false,
+    onRefreshPeers: () -> Unit = {},
+    onCreatePrivateChannel: (String) -> Unit = {}
 ) {
     var showPeerSheet by remember { mutableStateOf(false) }
 
@@ -478,6 +482,11 @@ fun HomeScreen(
         PeerPickerBottomSheet(
             peers = availablePeers,
             activePeerId = preferences.activePeerId,
+            isConnected = authState is TelegramAuthState.Connected,
+            isRefreshing = isRefreshingPeers,
+            isCreatingChannel = isCreatingChannel,
+            onRefreshPeers = onRefreshPeers,
+            onCreatePrivateChannel = onCreatePrivateChannel,
             onSelectPeer = onSwitchPeer,
             onDismiss = { showPeerSheet = false }
         )

@@ -198,4 +198,34 @@
     <string name="update_tap_to_view">Ketuk untuk memperbarui</string>
     <string name="update_download_apk">Unduh APK</string>
     <string name="about_github_repo">Repositori GitHub</string>
+
+    <string name="peer_creator_only_hint">Hanya Saved Messages &amp; channel privat yang Anda buat</string>
+    <string name="peer_refresh_desc">Muat ulang channel</string>
+    <string name="peer_private_channel_owned">Channel Privat (Milik Anda)</string>
+    <string name="peer_create_channel_action">Buat channel penyimpanan privat</string>
+    <string name="peer_create_channel_title">Channel Penyimpanan Privat Baru</string>
+    <string name="peer_create_channel_desc">Membuat channel Telegram privat milik Anda tanpa username publik.</string>
+    <string name="peer_create_channel_hint">mis. Brankas NexoCloud</string>
+
+    <string name="bg_perm_dialog_title">Izinkan Berjalan di Latar Belakang</string>
+    <string name="bg_perm_dialog_desc">Berikan izin notifikasi dan baterai tanpa batas agar NexoCloud dapat menyelesaikan unggahan dan pencadangan otomatis di latar belakang.</string>
+    <string name="bg_perm_notif_label">Notifikasi transfer latar belakang</string>
+    <string name="bg_perm_battery_label">Baterai latar belakang tanpa batas</string>
+    <string name="bg_perm_allow">Izinkan</string>
+    <string name="bg_perm_open_settings">Pengaturan</string>
+    <string name="bg_perm_done">Selesai</string>
+    <string name="bg_perm_later">Nanti</string>
+    <string name="bg_perm_granted">Diizinkan</string>
+    <string name="bg_perm_not_granted">Ketuk untuk izinkan</string>
+    <string name="bg_perm_battery_unrestricted">Tanpa batas</string>
+    <string name="bg_perm_battery_optimized">Dioptimalkan (ketuk)</string>
+    <string name="notif_channel_transfers_name">Transfer &amp; Cadangan Latar Belakang</string>
+    <string name="notif_channel_transfers_desc">Menjaga unggahan Telegram dan pencadangan otomatis tetap berjalan di latar belakang.</string>
+    <string name="auto_backup_notif_title">Cadangan Otomatis NexoCloud</string>
+    <string name="auto_backup_notif_text">Memindai dan mengunggah media baru di latar belakang…</string>
+
+    <string name="delete_source_blocked_os">Unggahan cloud berhasil, tetapi sistem mencegah penghapusan %1$s</string>
+    <string name="delete_source_blocked_photopicker">%1$s diunggah. Pemilih Foto Android bersifat baca-saja — gunakan pemilih File/Dokumen untuk menghapus file asli.</string>
+    <string name="upload_photopicker_delete_hint">Item dari Pemilih Foto Android bersifat baca-saja sehingga file asli tidak dapat dihapus. Pilih ulang lewat File Sistem.</string>
+    <string name="upload_repick_system_files">Pilih ulang lewat File Sistem</string>
 </resources>

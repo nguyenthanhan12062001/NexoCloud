@@ -198,4 +198,34 @@
     <string name="update_tap_to_view">눌러서 업데이트</string>
     <string name="update_download_apk">APK 다운로드</string>
     <string name="about_github_repo">GitHub 저장소</string>
+
+    <string name="peer_creator_only_hint">Saved Messages 및 내가 만든 비공개 채널만 표시</string>
+    <string name="peer_refresh_desc">채널 새로고침</string>
+    <string name="peer_private_channel_owned">비공개 채널 (내가 소유)</string>
+    <string name="peer_create_channel_action">비공개 저장 채널 만들기</string>
+    <string name="peer_create_channel_title">새 비공개 저장 채널</string>
+    <string name="peer_create_channel_desc">공개 사용자명이 없는 나만의 비공개 Telegram 채널을 만듭니다.</string>
+    <string name="peer_create_channel_hint">예: NexoCloud 보관함</string>
+
+    <string name="bg_perm_dialog_title">백그라운드 실행 허용</string>
+    <string name="bg_perm_dialog_desc">화면이 꺼져도 업로드와 자동 백업이 안정적으로 완료되도록 알림 및 제한 없는 배터리 사용을 허용하세요.</string>
+    <string name="bg_perm_notif_label">백그라운드 전송 알림</string>
+    <string name="bg_perm_battery_label">백그라운드 배터리 제한 없음</string>
+    <string name="bg_perm_allow">허용</string>
+    <string name="bg_perm_open_settings">설정</string>
+    <string name="bg_perm_done">완료</string>
+    <string name="bg_perm_later">나중에</string>
+    <string name="bg_perm_granted">허용됨</string>
+    <string name="bg_perm_not_granted">눌러서 허용</string>
+    <string name="bg_perm_battery_unrestricted">제한 없음</string>
+    <string name="bg_perm_battery_optimized">최적화됨 (누르기)</string>
+    <string name="notif_channel_transfers_name">백그라운드 전송 및 백업</string>
+    <string name="notif_channel_transfers_desc">백그라운드에서 Telegram 업로드 및 자동 백업을 유지합니다.</string>
+    <string name="auto_backup_notif_title">NexoCloud 자동 백업</string>
+    <string name="auto_backup_notif_text">백그라운드에서 새 미디어를 스캔 및 업로드 중…</string>
+
+    <string name="delete_source_blocked_os">클라우드 업로드는 완료되었지만 OS가 %1$s 삭제를 차단했습니다</string>
+    <string name="delete_source_blocked_photopicker">%1$s 업로드 완료. Android 사진 선택기는 읽기 전용이므로 원본을 삭제하려면 \"모든 파일 / 문서\"에서 선택하세요.</string>
+    <string name="upload_photopicker_delete_hint">Android 사진 선택기 항목은 읽기 전용이라 원본을 삭제할 수 없습니다. 원본을 삭제하려면 시스템 파일에서 다시 선택하세요.</string>
+    <string name="upload_repick_system_files">시스템 파일에서 다시 선택</string>
 </resources>

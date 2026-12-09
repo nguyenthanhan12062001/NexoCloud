@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexo.cloud.an.NexoCloudApp
+import com.nexo.cloud.an.R
 import com.nexo.cloud.an.core.backup.AutoBackupWorker
 import com.nexo.cloud.an.core.data.local.ActivityEntity
 import com.nexo.cloud.an.core.data.local.FileEntity
@@ -237,6 +238,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiMessages = MutableSharedFlow<String>(extraBufferCapacity = 16)
     val uiMessages = _uiMessages.asSharedFlow()
 
+    private val _pendingSourceDeletes = MutableSharedFlow<TransferUserNotice.SourceDeleteRequiresPermission>(extraBufferCapacity = 32)
+    val pendingSourceDeletes = _pendingSourceDeletes.asSharedFlow()
+
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
 
@@ -251,6 +255,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isCheckingUpdates = MutableStateFlow(false)
     val isCheckingUpdates: StateFlow<Boolean> = _isCheckingUpdates.asStateFlow()
+
+    private val _isRefreshingPeers = MutableStateFlow(false)
+    val isRefreshingPeers: StateFlow<Boolean> = _isRefreshingPeers.asStateFlow()
+
+    private val _isCreatingChannel = MutableStateFlow(false)
+    val isCreatingChannel: StateFlow<Boolean> = _isCreatingChannel.asStateFlow()
 
     private val thumbnailAttempted = ConcurrentHashMap.newKeySet<String>()
 
@@ -267,11 +277,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             transferManager.notices.collect { notice ->
                 when (notice) {
                     is TransferUserNotice.SourceDeleteRequiresPermission -> {
-                        _uiMessages.emit("Cloud upload succeeded, but OS prevented deleting ${notice.fileName}")
+                        if (notice.intentSender != null) {
+                            _pendingSourceDeletes.emit(notice)
+                        } else {
+                            notifySourceDeleteBlocked(notice.fileName, notice.isReadOnlyPhotoPicker)
+                        }
                     }
                     is TransferUserNotice.Info -> _uiMessages.emit(notice.message)
                 }
             }
+        }
+    }
+
+    fun retryDeleteAfterSecurityGrant(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { app.contentResolver.delete(uri, null, null) }
+        }
+    }
+
+    fun notifySourceDeleteBlocked(fileName: String, isReadOnlyPhotoPicker: Boolean) {
+        viewModelScope.launch {
+            val resId = if (isReadOnlyPhotoPicker) {
+                R.string.delete_source_blocked_photopicker
+            } else {
+                R.string.delete_source_blocked_os
+            }
+            _uiMessages.emit(app.getString(resId, fileName))
         }
     }
 
@@ -347,6 +378,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _filesFilter.value = FilesFilterState(gridMode = _filesFilter.value.gridMode)
             repository.switchActivePeer(peer)
+        }
+    }
+
+    fun refreshPeers() {
+        if (authState.value !is TelegramAuthState.Connected) {
+            viewModelScope.launch { _uiMessages.emit("Connect Telegram in Settings first") }
+            return
+        }
+        if (_isRefreshingPeers.value) return
+        viewModelScope.launch {
+            _isRefreshingPeers.value = true
+            runCatching { gateway.refreshPeers() }
+                .onFailure { err -> _uiMessages.emit(err.message ?: "Failed to refresh peers") }
+            _isRefreshingPeers.value = false
+        }
+    }
+
+    fun createPrivateChannel(title: String, onCreated: () -> Unit = {}) {
+        if (authState.value !is TelegramAuthState.Connected) {
+            viewModelScope.launch { _uiMessages.emit("Connect Telegram in Settings first") }
+            return
+        }
+        val trimmed = title.trim()
+        if (trimmed.isEmpty() || _isCreatingChannel.value) return
+        viewModelScope.launch {
+            _isCreatingChannel.value = true
+            gateway.createPrivateStorageChannel(trimmed)
+                .onSuccess { peer ->
+                    _filesFilter.value = FilesFilterState(gridMode = _filesFilter.value.gridMode)
+                    repository.switchActivePeer(peer)
+                    _uiMessages.emit("Private channel \"${peer.title}\" ready")
+                    onCreated()
+                }
+                .onFailure { err ->
+                    _uiMessages.emit(err.message ?: "Unable to create private channel")
+                }
+            _isCreatingChannel.value = false
         }
     }
 
@@ -867,5 +935,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun replayTutorial() {
         viewModelScope.launch { settingsStore.replayTutorial() }
+    }
+
+    fun markBackgroundPermissionPrompted() {
+        viewModelScope.launch { settingsStore.setBackgroundPermissionPrompted(true) }
     }
 }

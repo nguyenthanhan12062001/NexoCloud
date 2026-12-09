@@ -59,6 +59,7 @@ interface TelegramGateway {
     suspend fun checkPassword(password: String): Result<Unit>
     suspend fun logout(): Result<Unit>
     suspend fun refreshPeers(): List<StoragePeer>
+    suspend fun createPrivateStorageChannel(title: String, description: String = ""): Result<StoragePeer>
 
     suspend fun fetchHistoryBatch(
         peerId: Long,

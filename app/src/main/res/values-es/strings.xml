@@ -198,4 +198,34 @@
     <string name="update_tap_to_view">Toca para actualizar</string>
     <string name="update_download_apk">Descargar APK</string>
     <string name="about_github_repo">Repositorio de GitHub</string>
+
+    <string name="peer_creator_only_hint">Solo Mensajes Guardados y canales privados creados por ti</string>
+    <string name="peer_refresh_desc">Actualizar canales</string>
+    <string name="peer_private_channel_owned">Canal privado (Tuyo)</string>
+    <string name="peer_create_channel_action">Crear canal privado de almacenamiento</string>
+    <string name="peer_create_channel_title">Nuevo canal privado de almacenamiento</string>
+    <string name="peer_create_channel_desc">Crea un canal privado de Telegram propiedad tuya sin enlace público.</string>
+    <string name="peer_create_channel_hint">ej. Bóveda NexoCloud</string>
+
+    <string name="bg_perm_dialog_title">Permitir ejecución en segundo plano</string>
+    <string name="bg_perm_dialog_desc">Concede notificaciones y batería sin restricciones para que NexoCloud complete subidas y copias automáticas en segundo plano.</string>
+    <string name="bg_perm_notif_label">Notificaciones en segundo plano</string>
+    <string name="bg_perm_battery_label">Batería sin restricciones</string>
+    <string name="bg_perm_allow">Permitir</string>
+    <string name="bg_perm_open_settings">Ajustes</string>
+    <string name="bg_perm_done">Listo</string>
+    <string name="bg_perm_later">Más tarde</string>
+    <string name="bg_perm_granted">Permitido</string>
+    <string name="bg_perm_not_granted">Toca para permitir</string>
+    <string name="bg_perm_battery_unrestricted">Sin restricciones</string>
+    <string name="bg_perm_battery_optimized">Optimizada (tocar)</string>
+    <string name="notif_channel_transfers_name">Transferencias y copias en segundo plano</string>
+    <string name="notif_channel_transfers_desc">Mantiene activas las subidas y copias automáticas en segundo plano.</string>
+    <string name="auto_backup_notif_title">Copia automática NexoCloud</string>
+    <string name="auto_backup_notif_text">Buscando y subiendo archivos multimedia en segundo plano…</string>
+
+    <string name="delete_source_blocked_os">Subido a la nube, pero el sistema impidió eliminar %1$s</string>
+    <string name="delete_source_blocked_photopicker">%1$s subido. El selector de fotos de Android es de solo lectura — usa \"Cualquier archivo\" para borrar originales.</string>
+    <string name="upload_photopicker_delete_hint">Los elementos del selector de fotos de Android son de solo lectura. Vuelve a seleccionarlos desde Archivos del sistema para borrar originales.</string>
+    <string name="upload_repick_system_files">Elegir desde Archivos del sistema</string>
 </resources>

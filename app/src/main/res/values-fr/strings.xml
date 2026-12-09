@@ -198,4 +198,34 @@
     <string name="update_tap_to_view">Appuyer pour mettre à jour</string>
     <string name="update_download_apk">Télécharger APK</string>
     <string name="about_github_repo">Dépôt GitHub</string>
+
+    <string name="peer_creator_only_hint">Uniquement Saved Messages &amp; vos propres canaux privés</string>
+    <string name="peer_refresh_desc">Actualiser les canaux</string>
+    <string name="peer_private_channel_owned">Canal privé (Créé par vous)</string>
+    <string name="peer_create_channel_action">Créer un canal de stockage privé</string>
+    <string name="peer_create_channel_title">Nouveau canal privé de stockage</string>
+    <string name="peer_create_channel_desc">Crée un canal Telegram privé vous appartenant sans lien public.</string>
+    <string name="peer_create_channel_hint">ex. Coffre NexoCloud</string>
+
+    <string name="bg_perm_dialog_title">Autoriser en arrière-plan</string>
+    <string name="bg_perm_dialog_desc">Accordez les notifications et la batterie sans restriction pour assurer des transferts et sauvegardes stables en arrière-plan.</string>
+    <string name="bg_perm_notif_label">Notifications de transfert en arrière-plan</string>
+    <string name="bg_perm_battery_label">Batterie sans restriction</string>
+    <string name="bg_perm_allow">Autoriser</string>
+    <string name="bg_perm_open_settings">Paramètres</string>
+    <string name="bg_perm_done">Terminé</string>
+    <string name="bg_perm_later">Plus tard</string>
+    <string name="bg_perm_granted">Autorisé</string>
+    <string name="bg_perm_not_granted">Appuyer pour autoriser</string>
+    <string name="bg_perm_battery_unrestricted">Sans restriction</string>
+    <string name="bg_perm_battery_optimized">Optimisée (appuyer)</string>
+    <string name="notif_channel_transfers_name">Transferts &amp; Sauvegardes en arrière-plan</string>
+    <string name="notif_channel_transfers_desc">Maintient les envois Telegram et sauvegardes auto actifs en arrière-plan.</string>
+    <string name="auto_backup_notif_title">Sauvegarde auto NexoCloud</string>
+    <string name="auto_backup_notif_text">Analyse et envoi des nouveaux médias en arrière-plan…</string>
+
+    <string name="delete_source_blocked_os">Envoi réussi, mais le système a bloqué la suppression de %1$s</string>
+    <string name="delete_source_blocked_photopicker">%1$s envoyé. Le sélecteur photo Android est en lecture seule — utilisez « Tout fichier » pour supprimer l\'original.</string>
+    <string name="upload_photopicker_delete_hint">Le sélecteur photo Android est en lecture seule. Resélectionnez via Fichiers système pour autoriser la suppression.</string>
+    <string name="upload_repick_system_files">Resélectionner via Fichiers système</string>
 </resources>
