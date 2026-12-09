@@ -25,7 +25,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import android.content.Intent
+import android.net.Uri
 import androidx.navigation.toRoute
+import com.nexo.cloud.an.core.security.BiometricHelper
+import com.nexo.cloud.an.ui.components.AppLockOverlayScreen
+import com.nexo.cloud.an.ui.components.UpdateCheckDialog
 import com.nexo.cloud.an.ui.screens.*
 import com.nexo.cloud.an.ui.theme.NexoCloudTheme
 import com.nexo.cloud.an.ui.viewmodel.MainViewModel
@@ -47,23 +52,31 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val vm: MainViewModel = viewModel()
             val preferences by vm.preferences.collectAsStateWithLifecycle()
+            val appLocked by vm.appLocked.collectAsStateWithLifecycle()
+            val vaultUnlocked by vm.vaultUnlocked.collectAsStateWithLifecycle()
             val authState by vm.authState.collectAsStateWithLifecycle()
             val authError by vm.authError.collectAsStateWithLifecycle()
             val isAuthLoading by vm.isAuthLoading.collectAsStateWithLifecycle()
             val availablePeers by vm.availablePeers.collectAsStateWithLifecycle()
             val isSyncing by vm.isSyncing.collectAsStateWithLifecycle()
             val allFiles by vm.allFiles.collectAsStateWithLifecycle()
+            val trashedFiles by vm.trashedFiles.collectAsStateWithLifecycle()
             val recentFiles by vm.recentFiles.collectAsStateWithLifecycle()
             val allFolders by vm.folders.collectAsStateWithLifecycle()
             val filteredFolders by vm.filteredFolders.collectAsStateWithLifecycle()
             val filteredFiles by vm.filteredFiles.collectAsStateWithLifecycle()
             val filesFilter by vm.filesFilter.collectAsStateWithLifecycle()
+            val availableTags by vm.availableTags.collectAsStateWithLifecycle()
             val totalBytes by vm.totalBytes.collectAsStateWithLifecycle()
             val totalCount by vm.totalCount.collectAsStateWithLifecycle()
             val recentActivities by vm.recentActivities.collectAsStateWithLifecycle()
             val transfers by vm.transfers.collectAsStateWithLifecycle()
             val pendingUploads by vm.pendingUploadItems.collectAsStateWithLifecycle()
             val cacheSizeBytes by vm.cacheSizeBytes.collectAsStateWithLifecycle()
+            val deviceStorage by vm.deviceStorage.collectAsStateWithLifecycle()
+            val isCheckingUpdates by vm.isCheckingUpdates.collectAsStateWithLifecycle()
+            val updateCheckResult by vm.updateCheckResult.collectAsStateWithLifecycle()
+            val availableUpdate by vm.availableUpdate.collectAsStateWithLifecycle()
 
             val snackbarHostState = remember { SnackbarHostState() }
             LaunchedEffect(Unit) {
@@ -72,8 +85,33 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            LaunchedEffect(preferences.onboardingCompleted, appLocked, preferences.autoUpdateEnabled) {
+                if (preferences.onboardingCompleted && !appLocked && preferences.autoUpdateEnabled) {
+                    vm.maybeRunAutoUpdateCheck()
+                }
+            }
+
+            val canBiometric = remember { BiometricHelper.canAuthenticateWithSystem(this@MainActivity) }
+            val promptTitle = stringResource(R.string.app_lock_screen_title)
+            val promptSubtitle = stringResource(R.string.app_lock_screen_desc)
+
             NexoCloudTheme(themeMode = preferences.themeMode) {
-                if (!preferences.onboardingCompleted) {
+                if (appLocked && preferences.appLockEnabled) {
+                    AppLockOverlayScreen(
+                        hasPinFallback = !preferences.appLockPinHash.isNullOrBlank(),
+                        canUseBiometric = canBiometric,
+                        onRequestBiometric = {
+                            BiometricHelper.authenticate(
+                                activity = this@MainActivity,
+                                title = promptTitle,
+                                subtitle = promptSubtitle,
+                                onSuccess = { vm.markAppUnlocked() },
+                                onError = {}
+                            )
+                        },
+                        onSubmitPin = { pin -> vm.verifyPinAndUnlock(pin) }
+                    )
+                } else if (!preferences.onboardingCompleted) {
                     OnboardingScreen(onFinish = { vm.completeOnboarding() })
                 } else {
                     val navController = rememberNavController()
@@ -159,6 +197,8 @@ class MainActivity : AppCompatActivity() {
                                         availablePeers = availablePeers,
                                         totalBytes = totalBytes,
                                         totalCount = totalCount,
+                                        deviceStorage = deviceStorage,
+                                        availableUpdate = availableUpdate,
                                         recentFiles = recentFiles,
                                         recentActivities = recentActivities,
                                         showDiscoveryBanner = showDiscovery && preferences.featureDiscoveryStep == 0,
@@ -183,7 +223,10 @@ class MainActivity : AppCompatActivity() {
                                             navController.navigate(NexoRoute.Settings) {
                                                 launchSingleTop = true
                                             }
-                                        }
+                                        },
+                                        onOpenUpdateDialog = { vm.openAvailableUpdateDialog() },
+                                        onDismissUpdateBanner = { vm.dismissAvailableUpdateBanner() },
+                                        onEnsureThumbnail = { vm.ensureThumbnail(it) }
                                     )
                                 }
                                 composable<NexoRoute.Files> {
@@ -195,6 +238,9 @@ class MainActivity : AppCompatActivity() {
                                         allFolders = allFolders,
                                         files = filteredFiles,
                                         allFilesForPeer = allFiles,
+                                        trashedCount = trashedFiles.size,
+                                        availableTags = availableTags,
+                                        vaultUnlocked = vaultUnlocked,
                                         pendingUploadItems = pendingUploads,
                                         isSyncing = isSyncing,
                                         showDiscoveryBanner = showDiscovery && preferences.featureDiscoveryStep == 1,
@@ -203,9 +249,26 @@ class MainActivity : AppCompatActivity() {
                                         onSwitchPeer = { vm.switchPeer(it) },
                                         onSearchChange = { vm.setSearchQuery(it) },
                                         onCategoryChange = { vm.setCategoryFilter(it) },
+                                        onSmartFilterChange = { vm.setSmartFilter(it) },
+                                        onTagFilterChange = { vm.setTagFilter(it) },
                                         onSortChange = { vm.setSortOption(it) },
                                         onToggleGridMode = { vm.toggleGridMode() },
                                         onOpenFolder = { vm.openFolder(it) },
+                                        onToggleVaultAccess = {
+                                            if (vaultUnlocked) {
+                                                vm.lockVaultSession()
+                                            } else if (canBiometric && preferences.appLockEnabled) {
+                                                BiometricHelper.authenticate(
+                                                    activity = this@MainActivity,
+                                                    title = promptTitle,
+                                                    subtitle = promptSubtitle,
+                                                    onSuccess = { vm.unlockVaultSession() },
+                                                    onError = {}
+                                                )
+                                            } else {
+                                                vm.unlockVaultSession()
+                                            }
+                                        },
                                         onToggleFileSelect = { vm.toggleFileSelection(it) },
                                         onClearSelection = { vm.clearFileSelection() },
                                         onOpenFilePreview = { fileId ->
@@ -213,20 +276,27 @@ class MainActivity : AppCompatActivity() {
                                         },
                                         onPrepareUploadUris = { vm.prepareUploadUris(it) },
                                         onClearPendingUploads = { vm.clearPendingUploadItems() },
-                                        onStartUpload = { folderId, deleteOrig ->
-                                            vm.startUpload(folderId, deleteOrig)
+                                        onStartUpload = { folderId, deleteOrig, skipDups ->
+                                            vm.startUpload(folderId, deleteOrig, skipDups)
                                         },
-                                        onCreateFolder = { name, color -> vm.createFolder(name, color) },
+                                        onCreateFolder = { name, color, isVault ->
+                                            vm.createFolder(name, color, isVault)
+                                        },
                                         onRenameFolder = { id, name -> vm.renameFolder(id, name) },
+                                        onToggleFolderVault = { folder -> vm.toggleFolderVault(folder) },
                                         onDeleteFolder = { vm.deleteFolder(it) },
                                         onRenameFile = { id, name -> vm.renameFile(id, name) },
+                                        onUpdateTags = { id, tags -> vm.updateTags(id, tags) },
                                         onMoveFile = { id, folderId -> vm.moveFile(id, folderId) },
                                         onMoveSelectedFiles = { vm.moveSelectedFiles(it) },
                                         onToggleFavorite = { vm.toggleFavorite(it) },
                                         onDownloadFile = { vm.downloadFile(it) },
+                                        onRestoreFile = { vm.restoreFromTrash(it) },
+                                        onEmptyTrash = { vm.emptyTrash() },
                                         onDeleteFile = { id, choice -> vm.deleteFile(id, choice) },
                                         onDeleteSelectedFiles = { vm.deleteSelectedFiles(it) },
-                                        onSyncNow = { vm.syncCurrentPeer() }
+                                        onSyncNow = { vm.syncCurrentPeer() },
+                                        onEnsureThumbnail = { vm.ensureThumbnail(it) }
                                     )
                                 }
                                 composable<NexoRoute.Transfers> {
@@ -249,6 +319,8 @@ class MainActivity : AppCompatActivity() {
                                         isAuthLoading = isAuthLoading,
                                         availablePeers = availablePeers,
                                         cacheSizeBytes = cacheSizeBytes,
+                                        isCheckingUpdates = isCheckingUpdates,
+                                        availableUpdate = availableUpdate,
                                         showDiscoveryBanner = showDiscovery && preferences.featureDiscoveryStep == 3,
                                         onDismissDiscovery = { vm.advanceFeatureDiscovery(3) },
                                         onSkipDiscovery = { vm.dismissFeatureDiscovery() },
@@ -260,12 +332,25 @@ class MainActivity : AppCompatActivity() {
                                         onSyncNow = { vm.syncCurrentPeer() },
                                         onBackupToSaved = { vm.backupToSavedMessages() },
                                         onRestoreFromSaved = { vm.restoreFromSavedMessages() },
+                                        onAutoMetadataBackupChange = { vm.setAutoMetadataBackup(it) },
                                         onExportJson = { vm.exportBackupJson(it) },
                                         onImportJson = { vm.importBackupJson(it) },
+                                        onSelectAutoBackupFolder = { uri, label ->
+                                            vm.setAutoPhotoBackupFolder(uri, label)
+                                        },
+                                        onAutoPhotoBackupChange = { vm.setAutoPhotoBackupEnabled(it) },
+                                        onAutoPhotoBackupWifiOnlyChange = { vm.setAutoPhotoBackupWifiOnly(it) },
+                                        onAutoPhotoBackupDeleteOrigChange = { vm.setAutoPhotoBackupDeleteOriginal(it) },
+                                        onTriggerAutoPhotoBackupNow = { vm.triggerAutoPhotoBackupNow() },
+                                        onAppLockToggle = { enabled, pin -> vm.setAppLockEnabled(enabled, pin) },
                                         onClearCache = { vm.clearCache() },
+                                        onMaxUploadLimitChange = { vm.setMaxUploadFileSizeBytes(it) },
                                         onThemeChange = { vm.setThemeMode(it) },
                                         onGridSizeChange = { vm.setGridSize(it) },
                                         onLanguageChange = { vm.setLanguage(it) },
+                                        onAutoUpdateChange = { vm.setAutoUpdateEnabled(it) },
+                                        onUpdateChannelChange = { vm.setUpdateChannel(it) },
+                                        onCheckForUpdates = { vm.checkForUpdates(silent = false) },
                                         onBackgroundTransferChange = { vm.setBackgroundTransfer(it) },
                                         onNotificationsChange = { vm.setNotifications(it) },
                                         onAutoDownloadChange = { vm.setAutoDownload(it) },
@@ -290,12 +375,26 @@ class MainActivity : AppCompatActivity() {
                                         onDownload = { vm.downloadFile(it) },
                                         onToggleFavorite = { vm.toggleFavorite(it) },
                                         onRename = { id, name -> vm.renameFile(id, name) },
+                                        onUpdateTags = { id, tags -> vm.updateTags(id, tags) },
                                         onMove = { id, folderId -> vm.moveFile(id, folderId) },
                                         onDelete = { id, choice -> vm.deleteFile(id, choice) }
                                     )
                                 }
                             }
                         }
+                    }
+
+                    updateCheckResult?.let { info ->
+                        UpdateCheckDialog(
+                            info = info,
+                            onOpenRelease = { url ->
+                                vm.dismissUpdateDialog()
+                                runCatching {
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                }
+                            },
+                            onDismiss = { vm.dismissUpdateDialog() }
+                        )
                     }
                 }
             }

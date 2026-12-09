@@ -142,6 +142,10 @@ dependencies {
     implementation(libs.tdlib.core)
     implementation(libs.tdlib.ktx)
 
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.documentfile)
+
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
 }

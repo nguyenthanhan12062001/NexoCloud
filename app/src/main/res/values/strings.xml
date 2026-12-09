@@ -166,4 +166,73 @@
     <string name="discovery_step_files">Browse virtual folders, filter by file type, or tap + to upload and optionally clean up device originals.</string>
     <string name="discovery_step_transfers">Track live upload and download speeds, pause, resume, or retry failed transfers.</string>
     <string name="discovery_step_settings">Connect your Telegram account whenever ready, customize language, and back up your library metadata.</string>
+
+    <!-- Soft Trash, Deduplication & Tags -->
+    <string name="delete_soft_trash_toggle">Move to 30-day Trash (keep on Telegram until emptied)</string>
+    <string name="trash_permanent_warning">This will permanently delete the original message from Telegram Cloud and remove all local copies.</string>
+    <string name="trash_delete_permanently">Delete permanently</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_banner_desc">Items in Trash stay recoverable for 30 days before permanent cloud deletion.</string>
+    <string name="trash_empty_action">Empty Trash</string>
+    <string name="trash_empty_title">Trash is empty</string>
+    <string name="trash_empty_desc">Deleted cloud items moved to Trash will appear here for 30 days.</string>
+    <string name="duplicate_found_banner">%1$d duplicate file(s) detected in library</string>
+    <string name="duplicate_skip_toggle">Skip duplicate files automatically</string>
+    <string name="edit_tags_title">Edit tags</string>
+    <string name="edit_tags_hint">work, tax, 2026</string>
+    <string name="edit_tags_helper">Separate multiple tags with commas.</string>
+
+    <!-- Smart Filters & Private Vault -->
+    <string name="vault_folder_toggle">Lock in Private Vault</string>
+    <string name="vault_toggle_desc">Show or hide Private Vault folders</string>
+    <string name="vault_badge">Vault</string>
+    <string name="vault_lock_folder">Move to Private Vault</string>
+    <string name="vault_unlock_folder">Remove from Vault</string>
+    <string name="filter_all">All</string>
+    <string name="filter_favorites">Favorites</string>
+    <string name="filter_large">Large 10MB+</string>
+    <string name="filter_unfiled">Unfiled</string>
+    <string name="filter_offline">Offline</string>
+    <string name="filter_duplicates">Duplicates</string>
+    <string name="filter_trash_count">Trash (%1$d)</string>
+
+    <!-- App Lock, Auto Photo Backup, Auto Metadata Sync & Updates -->
+    <string name="section_security">Security &amp; Privacy</string>
+    <string name="app_lock_toggle">App Lock (Biometric / PIN)</string>
+    <string name="app_lock_set_pin_title">Set Backup PIN</string>
+    <string name="app_lock_set_pin_desc">Enter a 4–6 digit PIN to lock NexoCloud and unlock your Private Vault.</string>
+    <string name="app_lock_pin_hint">4–6 digit PIN</string>
+    <string name="app_lock_screen_title">NexoCloud Locked</string>
+    <string name="app_lock_screen_desc">Authenticate with biometrics or your PIN to open your cloud library.</string>
+    <string name="app_lock_unlock_biometric">Unlock with Biometrics</string>
+    <string name="app_lock_unlock_pin">Unlock with PIN</string>
+
+    <string name="auto_backup_section">Auto Photo Backup</string>
+    <string name="auto_backup_enable">Enable background photo backup</string>
+    <string name="auto_backup_pick_folder">Device folder to watch</string>
+    <string name="auto_backup_no_folder">Tap to choose folder</string>
+    <string name="auto_backup_wifi_only">Back up on Wi-Fi only</string>
+    <string name="auto_backup_delete_orig">Delete original after backup</string>
+    <string name="auto_backup_run_now">Back up folder now</string>
+    <string name="auto_metadata_backup_toggle">Auto-sync metadata to Saved Messages</string>
+
+    <string name="update_channel_label">Update channel</string>
+    <string name="update_check_action">Check for updates</string>
+    <string name="update_available_title">Update available: v%1$s</string>
+    <string name="update_up_to_date_title">You are up to date</string>
+    <string name="update_version_compare">Current: v%1$s • Latest: v%2$s</string>
+    <string name="update_below_minimum_warning">This build is below the minimum supported version. Please update via GitHub Releases.</string>
+    <string name="update_open_release">Open Release Page</string>
+
+    <!-- Cloud/Device Storage, Upload File Limit & Auto-Update -->
+    <string name="storage_cloud_used_label">Uploaded to Cloud</string>
+    <string name="storage_cloud_unlimited">Unlimited</string>
+    <string name="storage_per_file_cap">Max %1$s / file</string>
+    <string name="storage_device_label">Device storage (Used / Total)</string>
+    <string name="max_upload_limit_label">Max upload size per file</string>
+    <string name="upload_oversized_warning">%1$d file(s) exceed your max limit (%2$s) and will be skipped.</string>
+    <string name="auto_update_enable">Auto-check updates</string>
+    <string name="update_tap_to_view">Tap to update</string>
+    <string name="update_download_apk">Download APK</string>
+    <string name="about_github_repo">GitHub Repository</string>
 </resources>

@@ -1,8 +1,10 @@
 package com.nexo.cloud.an.core.data
 
 import android.content.Context
+import com.nexo.cloud.an.core.backup.MetadataBackupManager
 import com.nexo.cloud.an.core.data.local.ActivityDao
 import com.nexo.cloud.an.core.data.local.ActivityEntity
+import com.nexo.cloud.an.core.data.local.AutoBackupRecordDao
 import com.nexo.cloud.an.core.data.local.FileDao
 import com.nexo.cloud.an.core.data.local.FileEntity
 import com.nexo.cloud.an.core.data.local.FolderDao
@@ -33,14 +35,20 @@ class LibraryRepository(
     private val transferDao: TransferDao,
     private val activityDao: ActivityDao,
     private val checkpointDao: SyncCheckpointDao,
+    private val autoBackupRecordDao: AutoBackupRecordDao,
     private val settingsStore: SettingsStore,
     private val gateway: TelegramGateway,
-    private val syncEngine: SyncEngine
+    private val syncEngine: SyncEngine,
+    private val backupManager: MetadataBackupManager
 ) {
     val preferences: Flow<AppPreferences> = settingsStore.preferences
 
     val activePeerFiles: Flow<List<FileEntity>> = settingsStore.preferences.flatMapLatest { prefs ->
         if (prefs.activePeerId == 0L) flowOf(emptyList()) else fileDao.observeFilesForPeer(prefs.activePeerId)
+    }
+
+    val activePeerTrashedFiles: Flow<List<FileEntity>> = settingsStore.preferences.flatMapLatest { prefs ->
+        if (prefs.activePeerId == 0L) flowOf(emptyList()) else fileDao.observeTrashedForPeer(prefs.activePeerId)
     }
 
     val activePeerRecentFiles: Flow<List<FileEntity>> = settingsStore.preferences.flatMapLatest { prefs ->
@@ -69,12 +77,21 @@ class LibraryRepository(
 
     suspend fun getFile(clientFileId: String): FileEntity? = fileDao.getById(clientFileId)
 
+    suspend fun findDuplicateBySha256(peerId: Long, sha256: String): List<FileEntity> =
+        fileDao.findBySha256(peerId, sha256)
+
     suspend fun switchActivePeer(peer: StoragePeer) {
         settingsStore.setActivePeer(peer)
         syncEngine.syncPeer(peer.peerId, fullRescan = false)
     }
 
-    suspend fun createFolder(peerId: Long, name: String, parentFolderId: String?, colorKey: String = "blue") {
+    suspend fun createFolder(
+        peerId: Long,
+        name: String,
+        parentFolderId: String?,
+        colorKey: String = "blue",
+        isVault: Boolean = false
+    ) {
         val trimmed = name.trim()
         if (trimmed.isEmpty() || peerId == 0L) return
         folderDao.upsert(
@@ -84,14 +101,24 @@ class LibraryRepository(
                 folderName = trimmed,
                 parentFolderId = parentFolderId,
                 colorKey = colorKey,
-                createdAt = System.currentTimeMillis()
+                createdAt = System.currentTimeMillis(),
+                isVault = isVault
             )
         )
+        backupManager.scheduleAutoBackupIfEnabled()
     }
 
     suspend fun renameFolder(folderId: String, newName: String) {
         val trimmed = newName.trim()
-        if (trimmed.isNotEmpty()) folderDao.rename(folderId, trimmed)
+        if (trimmed.isNotEmpty()) {
+            folderDao.rename(folderId, trimmed)
+            backupManager.scheduleAutoBackupIfEnabled()
+        }
+    }
+
+    suspend fun setFolderVault(folderId: String, isVault: Boolean) {
+        folderDao.setVault(folderId, isVault)
+        backupManager.scheduleAutoBackupIfEnabled()
     }
 
     suspend fun deleteFolderOnly(folderId: String, peerId: Long) {
@@ -100,6 +127,7 @@ class LibraryRepository(
             fileDao.moveToFolder(file.clientFileId, null)
         }
         folderDao.deleteById(folderId)
+        backupManager.scheduleAutoBackupIfEnabled()
     }
 
     // Client-side metadata operations — never alter clientFileId or Telegram message link
@@ -107,19 +135,53 @@ class LibraryRepository(
         val trimmed = newName.trim()
         if (trimmed.isNotEmpty()) {
             fileDao.rename(clientFileId, trimmed)
+            backupManager.scheduleAutoBackupIfEnabled()
         }
     }
 
     suspend fun moveFileClientOnly(clientFileId: String, targetFolderId: String?) {
         fileDao.moveToFolder(clientFileId, targetFolderId)
+        backupManager.scheduleAutoBackupIfEnabled()
     }
 
     suspend fun toggleFavorite(clientFileId: String, current: Boolean) {
         fileDao.setFavorite(clientFileId, !current)
+        backupManager.scheduleAutoBackupIfEnabled()
     }
 
     suspend fun updateTags(clientFileId: String, tagsCsv: String) {
-        fileDao.setTags(clientFileId, tagsCsv)
+        val cleaned = tagsCsv.split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+            .joinToString(", ")
+        fileDao.setTags(clientFileId, cleaned)
+        backupManager.scheduleAutoBackupIfEnabled()
+    }
+
+    suspend fun restoreFromTrash(clientFileId: String) {
+        fileDao.restoreFromTrash(clientFileId)
+    }
+
+    suspend fun purgeExpiredTrash(retentionDays: Int = 30) {
+        val cutoff = System.currentTimeMillis() - retentionDays * 24L * 60L * 60L * 1000L
+        val expired = fileDao.getExpiredTrashed(cutoff)
+        for (file in expired) {
+            deleteFile(file.clientFileId, DeleteChoice.CLOUD_AND_DEVICE)
+        }
+    }
+
+    suspend fun emptyTrashForPeer(peerId: Long): Int {
+        val trashed = withContext(Dispatchers.IO) {
+            fileDao.getAllSnapshot().filter { it.telegramPeerId == peerId && it.isTrashed }
+        }
+        var deleted = 0
+        for (file in trashed) {
+            if (deleteFile(file.clientFileId, DeleteChoice.CLOUD_AND_DEVICE).isSuccess) {
+                deleted++
+            }
+        }
+        return deleted
     }
 
     suspend fun deleteFile(clientFileId: String, choice: DeleteChoice): Result<Unit> {
@@ -129,7 +191,6 @@ class LibraryRepository(
 
         return when (choice) {
             DeleteChoice.DEVICE_ONLY -> {
-                // Remove local downloaded/cached file from device storage while preserving cloud record & Telegram message
                 file.localFilePath?.let { runCatching { File(it).delete() } }
                 file.thumbnailCachePath?.let { runCatching { File(it).delete() } }
                 fileDao.updateLocalFile(clientFileId, localPath = null, isUserDownloaded = false)
@@ -140,6 +201,19 @@ class LibraryRepository(
                         telegramPeerId = file.telegramPeerId,
                         title = "Removed from device: ${file.fileName}",
                         type = "DELETE_LOCAL",
+                        timestamp = System.currentTimeMillis()
+                    )
+                )
+                Result.success(Unit)
+            }
+            DeleteChoice.MOVE_TO_TRASH -> {
+                fileDao.moveToTrash(clientFileId, System.currentTimeMillis())
+                activityDao.insert(
+                    ActivityEntity(
+                        activityId = UUID.randomUUID().toString(),
+                        telegramPeerId = file.telegramPeerId,
+                        title = "Moved to Trash: ${file.fileName}",
+                        type = "TRASH",
                         timestamp = System.currentTimeMillis()
                     )
                 )
@@ -176,7 +250,6 @@ class LibraryRepository(
     }
 
     suspend fun clearAppCacheOnly() = withContext(Dispatchers.IO) {
-        // Only delete disposable cache & thumbnail cache — NEVER delete user downloaded files
         context.cacheDir.listFiles()?.forEach { child ->
             if (child.name != "upload_staging") {
                 child.deleteRecursively()
@@ -195,6 +268,7 @@ class LibraryRepository(
         folderDao.clearAll()
         activityDao.clearAll()
         checkpointDao.clearAll()
+        autoBackupRecordDao.clearAll()
         return res
     }
 

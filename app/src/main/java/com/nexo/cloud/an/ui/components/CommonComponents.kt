@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.*
@@ -22,7 +23,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,12 +45,18 @@ fun FileThumbnailBox(
     file: FileEntity,
     modifier: Modifier = Modifier,
     isSelectionMode: Boolean = false,
-    isSelected: Boolean = false
+    isSelected: Boolean = false,
+    onRequestThumbnail: ((FileEntity) -> Unit)? = null
 ) {
     val thumbPath = file.thumbnailCachePath?.takeIf { File(it).exists() }
         ?: file.localFilePath?.takeIf {
-            (file.category == MediaCategory.PHOTO || file.category == MediaCategory.VIDEO) && File(it).exists()
+            file.category == MediaCategory.PHOTO && File(it).exists()
         }
+    LaunchedEffect(file.clientFileId, thumbPath, file.linkStatus) {
+        if (thumbPath == null && file.linkStatus == LinkStatus.LINKED) {
+            onRequestThumbnail?.invoke(file)
+        }
+    }
     val isMissing = file.linkStatus == LinkStatus.MISSING_ON_CLOUD
     val isPdf = file.fileName.endsWith(".pdf", ignoreCase = true) || file.mimeType?.contains("pdf") == true
 
@@ -399,33 +408,76 @@ fun PeerPickerBottomSheet(
 @Composable
 fun DeleteChoiceDialog(
     targetName: String,
+    isInsideTrash: Boolean = false,
     onChoice: (DeleteChoice) -> Unit
 ) {
+    var softTrashInsteadOfPermanent by remember { mutableStateOf(!isInsideTrash) }
+
     AlertDialog(
         onDismissRequest = { onChoice(DeleteChoice.CANCEL) },
         title = { Text(stringResource(R.string.delete_dialog_title, targetName)) },
-        text = { Text(stringResource(R.string.delete_dialog_desc)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (isInsideTrash) {
+                        stringResource(R.string.trash_permanent_warning)
+                    } else {
+                        stringResource(R.string.delete_dialog_desc)
+                    }
+                )
+                if (!isInsideTrash) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .clickable { softTrashInsteadOfPermanent = !softTrashInsteadOfPermanent }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Checkbox(
+                            checked = softTrashInsteadOfPermanent,
+                            onCheckedChange = { softTrashInsteadOfPermanent = it }
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.delete_soft_trash_toggle),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+        },
         confirmButton = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(
-                    onClick = { onChoice(DeleteChoice.DEVICE_ONLY) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.primary
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("delete_device_button")
-                ) {
-                    Text(stringResource(R.string.delete_on_device))
+                if (!isInsideTrash) {
+                    Button(
+                        onClick = { onChoice(DeleteChoice.DEVICE_ONLY) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.primary
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("delete_device_button")
+                    ) {
+                        Text(stringResource(R.string.delete_on_device))
+                    }
                 }
                 Button(
-                    onClick = { onChoice(DeleteChoice.CLOUD_AND_DEVICE) },
+                    onClick = {
+                        val cloudAction = if (!isInsideTrash && softTrashInsteadOfPermanent) {
+                            DeleteChoice.MOVE_TO_TRASH
+                        } else {
+                            DeleteChoice.CLOUD_AND_DEVICE
+                        }
+                        onChoice(cloudAction)
+                    },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = NexoColors.ErrorRed,
                         contentColor = Color.White
@@ -436,7 +488,13 @@ fun DeleteChoiceDialog(
                         .height(48.dp)
                         .testTag("delete_cloud_button")
                 ) {
-                    Text(stringResource(R.string.delete_on_cloud))
+                    Text(
+                        text = if (isInsideTrash) {
+                            stringResource(R.string.trash_delete_permanently)
+                        } else {
+                            stringResource(R.string.delete_on_cloud)
+                        }
+                    )
                 }
                 TextButton(
                     onClick = { onChoice(DeleteChoice.CANCEL) },
@@ -458,12 +516,17 @@ fun UploadConfirmationSheet(
     items: List<PendingUploadItem>,
     folders: List<FolderEntity>,
     initialFolderId: String?,
-    onStartUpload: (targetFolderId: String?, deleteOriginalAfterUpload: Boolean) -> Unit,
+    maxUploadFileSizeBytes: Long,
+    onStartUpload: (targetFolderId: String?, deleteOriginalAfterUpload: Boolean, skipDuplicates: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     var selectedFolderId by remember { mutableStateOf(initialFolderId) }
     var deleteOriginal by remember { mutableStateOf(false) }
-    val totalSize = items.sumOf { it.sizeBytes }
+    val duplicateCount = items.count { it.isDuplicate }
+    val oversizedCount = items.count { it.exceedsSizeLimit }
+    val validCount = items.size - oversizedCount
+    var skipDuplicates by remember(duplicateCount) { mutableStateOf(duplicateCount > 0) }
+    val totalSize = items.filter { !it.exceedsSizeLimit }.sumOf { it.sizeBytes }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -473,11 +536,66 @@ fun UploadConfirmationSheet(
             Text(stringResource(R.string.upload_sheet_title), style = MaterialTheme.typography.titleLarge)
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = stringResource(R.string.upload_selected_summary, items.size, Formatters.formatBytes(totalSize)),
+                text = stringResource(R.string.upload_selected_summary, validCount, Formatters.formatBytes(totalSize)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(modifier = Modifier.height(14.dp))
+
+            if (oversizedCount > 0) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = NexoColors.ErrorRed.copy(alpha = 0.12f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.upload_oversized_warning,
+                            oversizedCount,
+                            Formatters.formatBytes(maxUploadFileSizeBytes)
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = NexoColors.ErrorRed,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            if (duplicateCount > 0) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = NexoColors.PastelDoc,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clickable { skipDuplicates = !skipDuplicates }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("upload_skip_duplicates_toggle")
+                    ) {
+                        Checkbox(checked = skipDuplicates, onCheckedChange = { skipDuplicates = it })
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.duplicate_found_banner, duplicateCount),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFB54708)
+                            )
+                            Text(
+                                text = stringResource(R.string.duplicate_skip_toggle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF7A2E0E)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = stringResource(R.string.upload_target_folder),
                 style = MaterialTheme.typography.labelMedium,
@@ -487,7 +605,7 @@ fun UploadConfirmationSheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 180.dp)
+                    .heightIn(max = 160.dp)
             ) {
                 item {
                     FolderPickRow(
@@ -535,7 +653,8 @@ fun UploadConfirmationSheet(
             }
             Spacer(modifier = Modifier.height(16.dp))
             Button(
-                onClick = { onStartUpload(selectedFolderId, deleteOriginal) },
+                onClick = { onStartUpload(selectedFolderId, deleteOriginal, skipDuplicates) },
+                enabled = validCount > 0,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -610,13 +729,52 @@ fun RenameDialog(
 }
 
 @Composable
+fun EditTagsDialog(
+    initialTagsCsv: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var text by remember { mutableStateOf(initialTagsCsv) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.edit_tags_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    placeholder = { Text(stringResource(R.string.edit_tags_hint)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = stringResource(R.string.edit_tags_helper),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(text) }, shape = RoundedCornerShape(12.dp)) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        }
+    )
+}
+
+@Composable
 fun CreateFolderDialog(
-    onConfirm: (String, String) -> Unit,
+    onConfirm: (String, String, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     val colorKeys = listOf("blue", "amber", "mint", "lavender", "rose", "sky")
     var selectedColor by remember { mutableStateOf("blue") }
+    var isVault by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -649,11 +807,28 @@ fun CreateFolderDialog(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                        .clickable { isVault = !isVault }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Checkbox(checked = isVault, onCheckedChange = { isVault = it })
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.vault_folder_toggle),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { if (name.isNotBlank()) onConfirm(name, selectedColor) },
+                onClick = { if (name.isNotBlank()) onConfirm(name, selectedColor, isVault) },
                 shape = RoundedCornerShape(12.dp)
             ) { Text(stringResource(R.string.create)) }
         },
@@ -838,6 +1013,248 @@ fun TelegramAuthSheet(
             Spacer(modifier = Modifier.height(22.dp))
         }
     }
+}
+
+@Composable
+fun SetAppPinDialog(
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var pin by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.app_lock_set_pin_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.app_lock_set_pin_desc), style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { if (it.length <= 6 && it.all { ch -> ch.isDigit() }) pin = it },
+                    label = { Text(stringResource(R.string.app_lock_pin_hint)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(pin) },
+                enabled = pin.length >= 4,
+                shape = RoundedCornerShape(12.dp)
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        }
+    )
+}
+
+@Composable
+fun AppLockOverlayScreen(
+    hasPinFallback: Boolean,
+    canUseBiometric: Boolean,
+    onRequestBiometric: () -> Unit,
+    onSubmitPin: (String) -> Boolean
+) {
+    var pin by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(canUseBiometric) {
+        if (canUseBiometric) {
+            onRequestBiometric()
+        }
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(28.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(36.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.app_lock_screen_title),
+                style = MaterialTheme.typography.headlineMedium,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.app_lock_screen_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+
+            if (canUseBiometric) {
+                Button(
+                    onClick = onRequestBiometric,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("app_lock_biometric_button")
+                ) {
+                    Icon(Icons.Outlined.Fingerprint, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.app_lock_unlock_biometric))
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            if (hasPinFallback) {
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = {
+                        if (it.length <= 6 && it.all { ch -> ch.isDigit() }) {
+                            pin = it
+                            pinError = false
+                        }
+                    },
+                    label = { Text(stringResource(R.string.app_lock_pin_hint)) },
+                    isError = pinError,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = {
+                        if (!onSubmitPin(pin)) {
+                            pinError = true
+                            pin = ""
+                        }
+                    },
+                    enabled = pin.length >= 4,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text(stringResource(R.string.app_lock_unlock_pin))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun UpdateCheckDialog(
+    info: AppUpdateInfo,
+    onOpenRelease: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (info.isUpdateAvailable) {
+                    stringResource(R.string.update_available_title, info.latestVersionName)
+                } else {
+                    stringResource(R.string.update_up_to_date_title)
+                }
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "${stringResource(R.string.update_channel_label)}: ${info.channel.uppercase()}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = stringResource(
+                        R.string.update_version_compare,
+                        "${info.currentVersionName} (${info.currentVersionCode})",
+                        "${info.latestVersionName} (${info.latestVersionCode})"
+                    ),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = "github.com/nguyenthanhan12062001/NexoCloud",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (info.isBelowMinimumSupported) {
+                    Surface(
+                        color = NexoColors.ErrorRed.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.update_below_minimum_warning),
+                            color = NexoColors.ErrorRed,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+                if (info.releaseNotes.isNotBlank()) {
+                    Text(
+                        text = info.releaseNotes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (info.isUpdateAvailable) {
+                val targetUrl = info.apkDownloadUrl ?: info.releaseUrl
+                Button(
+                    onClick = { onOpenRelease(targetUrl) },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = if (info.apkDownloadUrl != null) {
+                            stringResource(R.string.update_download_apk)
+                        } else {
+                            stringResource(R.string.update_open_release)
+                        }
+                    )
+                }
+            } else {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.discovery_got_it))
+                }
+            }
+        },
+        dismissButton = {
+            if (info.isUpdateAvailable) {
+                Row {
+                    if (info.apkDownloadUrl != null) {
+                        TextButton(onClick = { onOpenRelease(info.releaseUrl) }) {
+                            Text(stringResource(R.string.update_open_release))
+                        }
+                    }
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+                }
+            }
+        }
+    )
 }
 
 @Composable

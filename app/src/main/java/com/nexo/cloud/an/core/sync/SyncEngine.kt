@@ -123,9 +123,17 @@ class SyncEngine(
                                 existing.copy(
                                     telegramFileId = remote.telegramFileId,
                                     fileSize = if (remote.fileSize > 0L) remote.fileSize else existing.fileSize,
+                                    durationSec = remote.durationSec ?: existing.durationSec,
+                                    width = remote.width ?: existing.width,
+                                    height = remote.height ?: existing.height,
                                     linkStatus = LinkStatus.LINKED
                                 )
                             )
+                            val thumbMissing = existing.thumbnailCachePath.isNullOrBlank() ||
+                                !java.io.File(existing.thumbnailCachePath).exists()
+                            if (thumbMissing) {
+                                prefetchThumbnailAsync(existing.clientFileId, remote.thumbnailFileId)
+                            }
                         }
                     }
 

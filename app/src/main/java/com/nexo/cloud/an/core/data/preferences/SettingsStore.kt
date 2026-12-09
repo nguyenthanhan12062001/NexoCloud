@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.nexo.cloud.an.BuildConfig
 import com.nexo.cloud.an.core.model.GridSizeSetting
 import com.nexo.cloud.an.core.model.PeerType
 import com.nexo.cloud.an.core.model.StoragePeer
@@ -32,9 +33,29 @@ data class AppPreferences(
     val notificationsEnabled: Boolean = true,
     val autoDownloadPreviews: Boolean = false,
     val confirmBeforeDelete: Boolean = true,
-    val quotaDisplayLimitBytes: Long = 50L * 1024L * 1024L * 1024L,
-    val downloadDirectoryLabel: String = "Download/NexoCloud"
-)
+    val maxUploadFileSizeBytes: Long = DEFAULT_MAX_UPLOAD_BYTES,
+    val downloadDirectoryLabel: String = "Download/NexoCloud",
+    val updateChannel: String = BuildConfig.RELEASE_CHANNEL,
+    val autoUpdateEnabled: Boolean = true,
+    val lastUpdateCheckAt: Long = 0L,
+    val lastPromptedUpdateCode: Int = 0,
+    val appLockEnabled: Boolean = false,
+    val appLockPinHash: String? = null,
+    val autoMetadataBackupEnabled: Boolean = false,
+    val lastAutoMetadataBackupAt: Long = 0L,
+    val autoPhotoBackupEnabled: Boolean = false,
+    val autoPhotoBackupFolderUri: String? = null,
+    val autoPhotoBackupFolderLabel: String = "",
+    val autoPhotoBackupWifiOnly: Boolean = true,
+    val autoPhotoBackupDeleteOriginal: Boolean = false,
+    val autoPhotoBackupLastRunAt: Long = 0L
+) {
+    companion object {
+        // Safe ceiling under Telegram's 2 GB per-file upload limit for standard accounts
+        const val TELEGRAM_MAX_UPLOAD_BYTES = 2000L * 1024L * 1024L
+        const val DEFAULT_MAX_UPLOAD_BYTES = TELEGRAM_MAX_UPLOAD_BYTES
+    }
+}
 
 class SettingsStore(private val context: Context) {
 
@@ -52,8 +73,22 @@ class SettingsStore(private val context: Context) {
         val NOTIFICATIONS = booleanPreferencesKey("notifications")
         val AUTO_DOWNLOAD_PREVIEWS = booleanPreferencesKey("auto_download_previews")
         val CONFIRM_BEFORE_DELETE = booleanPreferencesKey("confirm_before_delete")
-        val QUOTA_LIMIT_BYTES = longPreferencesKey("quota_limit_bytes")
+        val MAX_UPLOAD_FILE_BYTES = longPreferencesKey("max_upload_file_bytes")
         val DOWNLOAD_DIR_LABEL = stringPreferencesKey("download_dir_label")
+        val UPDATE_CHANNEL = stringPreferencesKey("update_channel")
+        val AUTO_UPDATE_ENABLED = booleanPreferencesKey("auto_update_enabled")
+        val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
+        val LAST_PROMPTED_UPDATE_CODE = intPreferencesKey("last_prompted_update_code")
+        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+        val APP_LOCK_PIN_HASH = stringPreferencesKey("app_lock_pin_hash")
+        val AUTO_METADATA_BACKUP = booleanPreferencesKey("auto_metadata_backup")
+        val LAST_AUTO_METADATA_BACKUP_AT = longPreferencesKey("last_auto_metadata_backup_at")
+        val AUTO_PHOTO_BACKUP_ENABLED = booleanPreferencesKey("auto_photo_backup_enabled")
+        val AUTO_PHOTO_BACKUP_FOLDER_URI = stringPreferencesKey("auto_photo_backup_folder_uri")
+        val AUTO_PHOTO_BACKUP_FOLDER_LABEL = stringPreferencesKey("auto_photo_backup_folder_label")
+        val AUTO_PHOTO_BACKUP_WIFI_ONLY = booleanPreferencesKey("auto_photo_backup_wifi_only")
+        val AUTO_PHOTO_BACKUP_DELETE_ORIG = booleanPreferencesKey("auto_photo_backup_delete_orig")
+        val AUTO_PHOTO_BACKUP_LAST_RUN = longPreferencesKey("auto_photo_backup_last_run")
     }
 
     val preferences: Flow<AppPreferences> = context.nexoDataStore.data.map { prefs ->
@@ -77,8 +112,23 @@ class SettingsStore(private val context: Context) {
             notificationsEnabled = prefs[Keys.NOTIFICATIONS] ?: true,
             autoDownloadPreviews = prefs[Keys.AUTO_DOWNLOAD_PREVIEWS] ?: false,
             confirmBeforeDelete = prefs[Keys.CONFIRM_BEFORE_DELETE] ?: true,
-            quotaDisplayLimitBytes = prefs[Keys.QUOTA_LIMIT_BYTES] ?: (50L * 1024L * 1024L * 1024L),
-            downloadDirectoryLabel = prefs[Keys.DOWNLOAD_DIR_LABEL] ?: "Download/NexoCloud"
+            maxUploadFileSizeBytes = (prefs[Keys.MAX_UPLOAD_FILE_BYTES] ?: AppPreferences.DEFAULT_MAX_UPLOAD_BYTES)
+                .coerceIn(10L * 1024L * 1024L, AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES),
+            downloadDirectoryLabel = prefs[Keys.DOWNLOAD_DIR_LABEL] ?: "Download/NexoCloud",
+            updateChannel = prefs[Keys.UPDATE_CHANNEL] ?: BuildConfig.RELEASE_CHANNEL,
+            autoUpdateEnabled = prefs[Keys.AUTO_UPDATE_ENABLED] ?: true,
+            lastUpdateCheckAt = prefs[Keys.LAST_UPDATE_CHECK_AT] ?: 0L,
+            lastPromptedUpdateCode = prefs[Keys.LAST_PROMPTED_UPDATE_CODE] ?: 0,
+            appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
+            appLockPinHash = prefs[Keys.APP_LOCK_PIN_HASH],
+            autoMetadataBackupEnabled = prefs[Keys.AUTO_METADATA_BACKUP] ?: false,
+            lastAutoMetadataBackupAt = prefs[Keys.LAST_AUTO_METADATA_BACKUP_AT] ?: 0L,
+            autoPhotoBackupEnabled = prefs[Keys.AUTO_PHOTO_BACKUP_ENABLED] ?: false,
+            autoPhotoBackupFolderUri = prefs[Keys.AUTO_PHOTO_BACKUP_FOLDER_URI],
+            autoPhotoBackupFolderLabel = prefs[Keys.AUTO_PHOTO_BACKUP_FOLDER_LABEL] ?: "",
+            autoPhotoBackupWifiOnly = prefs[Keys.AUTO_PHOTO_BACKUP_WIFI_ONLY] ?: true,
+            autoPhotoBackupDeleteOriginal = prefs[Keys.AUTO_PHOTO_BACKUP_DELETE_ORIG] ?: false,
+            autoPhotoBackupLastRunAt = prefs[Keys.AUTO_PHOTO_BACKUP_LAST_RUN] ?: 0L
         )
     }
 
@@ -143,5 +193,69 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setConfirmBeforeDelete(enabled: Boolean) {
         context.nexoDataStore.edit { it[Keys.CONFIRM_BEFORE_DELETE] = enabled }
+    }
+
+    suspend fun setMaxUploadFileSizeBytes(bytes: Long) {
+        val clamped = bytes.coerceIn(10L * 1024L * 1024L, AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES)
+        context.nexoDataStore.edit { it[Keys.MAX_UPLOAD_FILE_BYTES] = clamped }
+    }
+
+    suspend fun setUpdateChannel(channel: String) {
+        context.nexoDataStore.edit {
+            it[Keys.UPDATE_CHANNEL] = channel.lowercase()
+            it[Keys.LAST_UPDATE_CHECK_AT] = 0L
+            it[Keys.LAST_PROMPTED_UPDATE_CODE] = 0
+        }
+    }
+
+    suspend fun setAutoUpdateEnabled(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.AUTO_UPDATE_ENABLED] = enabled }
+    }
+
+    suspend fun setLastUpdateCheckAt(timestamp: Long) {
+        context.nexoDataStore.edit { it[Keys.LAST_UPDATE_CHECK_AT] = timestamp }
+    }
+
+    suspend fun setLastPromptedUpdateCode(code: Int) {
+        context.nexoDataStore.edit { it[Keys.LAST_PROMPTED_UPDATE_CODE] = code }
+    }
+
+    suspend fun setAppLock(enabled: Boolean, pinHash: String? = null) {
+        context.nexoDataStore.edit {
+            it[Keys.APP_LOCK_ENABLED] = enabled
+            if (pinHash != null) {
+                it[Keys.APP_LOCK_PIN_HASH] = pinHash
+            } else if (!enabled) {
+                it.remove(Keys.APP_LOCK_PIN_HASH)
+            }
+        }
+    }
+
+    suspend fun setAutoMetadataBackup(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.AUTO_METADATA_BACKUP] = enabled }
+    }
+
+    suspend fun setLastAutoMetadataBackupAt(timestamp: Long) {
+        context.nexoDataStore.edit { it[Keys.LAST_AUTO_METADATA_BACKUP_AT] = timestamp }
+    }
+
+    suspend fun setAutoPhotoBackupConfig(
+        enabled: Boolean? = null,
+        folderUri: String? = null,
+        folderLabel: String? = null,
+        wifiOnly: Boolean? = null,
+        deleteOriginal: Boolean? = null
+    ) {
+        context.nexoDataStore.edit { prefs ->
+            if (enabled != null) prefs[Keys.AUTO_PHOTO_BACKUP_ENABLED] = enabled
+            if (folderUri != null) prefs[Keys.AUTO_PHOTO_BACKUP_FOLDER_URI] = folderUri
+            if (folderLabel != null) prefs[Keys.AUTO_PHOTO_BACKUP_FOLDER_LABEL] = folderLabel
+            if (wifiOnly != null) prefs[Keys.AUTO_PHOTO_BACKUP_WIFI_ONLY] = wifiOnly
+            if (deleteOriginal != null) prefs[Keys.AUTO_PHOTO_BACKUP_DELETE_ORIG] = deleteOriginal
+        }
+    }
+
+    suspend fun setAutoPhotoBackupLastRunAt(timestamp: Long) {
+        context.nexoDataStore.edit { it[Keys.AUTO_PHOTO_BACKUP_LAST_RUN] = timestamp }
     }
 }

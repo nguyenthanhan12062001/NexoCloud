@@ -6,21 +6,32 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexo.cloud.an.NexoCloudApp
+import com.nexo.cloud.an.core.backup.AutoBackupWorker
 import com.nexo.cloud.an.core.data.local.ActivityEntity
 import com.nexo.cloud.an.core.data.local.FileEntity
 import com.nexo.cloud.an.core.data.local.FolderEntity
 import com.nexo.cloud.an.core.data.local.TransferTaskEntity
 import com.nexo.cloud.an.core.data.preferences.AppPreferences
+import com.nexo.cloud.an.core.model.AppUpdateInfo
 import com.nexo.cloud.an.core.model.DeleteChoice
 import com.nexo.cloud.an.core.model.GridMode
 import com.nexo.cloud.an.core.model.GridSizeSetting
 import com.nexo.cloud.an.core.model.LinkStatus
 import com.nexo.cloud.an.core.model.MediaCategory
+import com.nexo.cloud.an.core.model.SmartFilter
 import com.nexo.cloud.an.core.model.SortOption
 import com.nexo.cloud.an.core.model.StoragePeer
 import com.nexo.cloud.an.core.model.TelegramAuthState
 import com.nexo.cloud.an.core.model.ThemeMode
+import com.nexo.cloud.an.core.transfer.TransferManager
 import com.nexo.cloud.an.core.transfer.TransferUserNotice
+import com.nexo.cloud.an.core.util.DeviceStorageHelper
+import com.nexo.cloud.an.core.util.DeviceStorageStats
+import com.nexo.cloud.an.core.util.HashUtils
+import com.nexo.cloud.an.core.util.ThumbnailHelper
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,13 +39,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class PendingUploadItem(
     val uri: Uri,
     val fileName: String,
-    val sizeBytes: Long
+    val sizeBytes: Long,
+    val sha256: String? = null,
+    val isDuplicate: Boolean = false,
+    val exceedsSizeLimit: Boolean = false
 )
 
 data class FilesFilterState(
@@ -43,7 +59,10 @@ data class FilesFilterState(
     val sortOption: SortOption = SortOption.NEWEST,
     val gridMode: GridMode = GridMode.GRID,
     val currentFolderId: String? = null,
-    val selectedFileIds: Set<String> = emptySet()
+    val selectedFileIds: Set<String> = emptySet(),
+    val smartFilter: SmartFilter = SmartFilter.ALL,
+    val selectedTag: String? = null,
+    val showVaultFolders: Boolean = false
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -53,6 +72,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val syncEngine = app.syncEngine
     private val transferManager = app.transferManager
     private val backupManager = app.backupManager
+    private val updateChecker = app.updateChecker
     private val settingsStore = app.settingsStore
 
     val preferences: StateFlow<AppPreferences> = repository.preferences
@@ -70,11 +90,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val allFiles: StateFlow<List<FileEntity>> = repository.activePeerFiles
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val recentFiles: StateFlow<List<FileEntity>> = repository.activePeerRecentFiles
+    val trashedFiles: StateFlow<List<FileEntity>> = repository.activePeerTrashedFiles
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val folders: StateFlow<List<FolderEntity>> = repository.activePeerFolders
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _vaultUnlocked = MutableStateFlow(false)
+    val vaultUnlocked: StateFlow<Boolean> = _vaultUnlocked.asStateFlow()
+
+    private val _appLocked = MutableStateFlow(false)
+    val appLocked: StateFlow<Boolean> = _appLocked.asStateFlow()
+
+    val recentFiles: StateFlow<List<FileEntity>> = combine(
+        repository.activePeerRecentFiles,
+        folders
+    ) { recent, folderList ->
+        val vaultIds = folderList.filter { it.isVault }.map { it.folderId }.toSet()
+        recent.filter { it.folderId == null || !vaultIds.contains(it.folderId) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val totalBytes: StateFlow<Long> = repository.activePeerTotalBytes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
@@ -91,27 +125,96 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _filesFilter = MutableStateFlow(FilesFilterState())
     val filesFilter: StateFlow<FilesFilterState> = _filesFilter.asStateFlow()
 
-    val filteredFolders: StateFlow<List<FolderEntity>> = combine(folders, _filesFilter) { list, filter ->
-        if (filter.searchQuery.isNotBlank() || filter.selectedCategory != null) {
+    val availableTags: StateFlow<List<String>> = combine(allFiles, folders, _vaultUnlocked) { list, folderList, unlocked ->
+        val vaultIds = if (unlocked) emptySet() else folderList.filter { it.isVault }.map { it.folderId }.toSet()
+        list.asSequence()
+            .filter { it.folderId == null || !vaultIds.contains(it.folderId) }
+            .flatMap { it.tagsCsv.split(",").asSequence() }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+            .sorted()
+            .toList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val filteredFolders: StateFlow<List<FolderEntity>> = combine(
+        folders,
+        _filesFilter,
+        _vaultUnlocked
+    ) { list, filter, unlocked ->
+        if (filter.searchQuery.isNotBlank() ||
+            filter.selectedCategory != null ||
+            filter.smartFilter != SmartFilter.ALL ||
+            filter.selectedTag != null
+        ) {
             emptyList()
         } else {
-            list.filter { it.parentFolderId == filter.currentFolderId }
+            list.filter { folder ->
+                folder.parentFolderId == filter.currentFolderId &&
+                    (!folder.isVault || (filter.showVaultFolders && unlocked))
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val filteredFiles: StateFlow<List<FileEntity>> = combine(allFiles, _filesFilter) { list, filter ->
+    val filteredFiles: StateFlow<List<FileEntity>> = combine(
+        allFiles,
+        trashedFiles,
+        folders,
+        _filesFilter,
+        _vaultUnlocked
+    ) { activeList, trashList, folderList, filter, unlocked ->
         val query = filter.searchQuery.trim().lowercase()
-        list.filter { file ->
+        val vaultIds = folderList.filter { it.isVault }.map { it.folderId }.toSet()
+        val showVault = filter.showVaultFolders && unlocked
+
+        if (filter.smartFilter == SmartFilter.TRASH) {
+            return@combine trashList.filter { file ->
+                val matchesQuery = query.isEmpty() ||
+                    file.fileName.lowercase().contains(query) ||
+                    file.tagsCsv.lowercase().contains(query)
+                val matchesCategory = filter.selectedCategory == null || file.category == filter.selectedCategory
+                matchesQuery && matchesCategory
+            }
+        }
+
+        // Identify duplicate hashes and duplicate (name + size) pairs within active peer library
+        val shaCounts = activeList.mapNotNull { it.sha256 }.groupingBy { it }.eachCount()
+        val nameSizeCounts = activeList.groupingBy { "${it.originalFileName.lowercase()}:${it.fileSize}" }.eachCount()
+
+        activeList.filter { file ->
+            val inVault = file.folderId != null && vaultIds.contains(file.folderId)
+            if (inVault && !showVault) return@filter false
+
             val matchesQuery = query.isEmpty() ||
                 file.fileName.lowercase().contains(query) ||
                 file.tagsCsv.lowercase().contains(query)
             val matchesCategory = filter.selectedCategory == null || file.category == filter.selectedCategory
-            val matchesFolder = if (query.isNotEmpty() || filter.selectedCategory != null) {
-                true
-            } else {
-                file.folderId == filter.currentFolderId
+
+            val matchesTag = filter.selectedTag == null || file.tagsCsv
+                .split(",")
+                .any { it.trim().equals(filter.selectedTag, ignoreCase = true) }
+
+            val matchesSmart = when (filter.smartFilter) {
+                SmartFilter.ALL -> true
+                SmartFilter.FAVORITES -> file.isFavorite
+                SmartFilter.LARGE_FILES -> file.fileSize >= 10L * 1024L * 1024L
+                SmartFilter.UNFILED -> file.folderId == null
+                SmartFilter.OFFLINE_READY -> file.isUserDownloaded && file.localFilePath != null
+                SmartFilter.DUPLICATES -> {
+                    val bySha = file.sha256 != null && (shaCounts[file.sha256] ?: 0) > 1
+                    val byMeta = (nameSizeCounts["${file.originalFileName.lowercase()}:${file.fileSize}"] ?: 0) > 1
+                    bySha || byMeta
+                }
+                SmartFilter.TRASH -> false
             }
-            matchesQuery && matchesCategory && matchesFolder
+
+            val bypassFolderScope = query.isNotEmpty() ||
+                filter.selectedCategory != null ||
+                filter.selectedTag != null ||
+                filter.smartFilter != SmartFilter.ALL
+            val matchesFolder = if (bypassFolderScope) true else file.folderId == filter.currentFolderId
+
+            matchesQuery && matchesCategory && matchesTag && matchesSmart && matchesFolder
         }.let { filtered ->
             when (filter.sortOption) {
                 SortOption.NEWEST -> filtered.sortedByDescending { it.uploadedAt }
@@ -128,6 +231,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _cacheSizeBytes = MutableStateFlow(0L)
     val cacheSizeBytes: StateFlow<Long> = _cacheSizeBytes.asStateFlow()
 
+    private val _deviceStorage = MutableStateFlow(DeviceStorageStats())
+    val deviceStorage: StateFlow<DeviceStorageStats> = _deviceStorage.asStateFlow()
+
     private val _uiMessages = MutableSharedFlow<String>(extraBufferCapacity = 16)
     val uiMessages = _uiMessages.asSharedFlow()
 
@@ -137,8 +243,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isAuthLoading = MutableStateFlow(false)
     val isAuthLoading: StateFlow<Boolean> = _isAuthLoading.asStateFlow()
 
+    private val _updateCheckResult = MutableStateFlow<AppUpdateInfo?>(null)
+    val updateCheckResult: StateFlow<AppUpdateInfo?> = _updateCheckResult.asStateFlow()
+
+    private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
+    val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
+
+    private val _isCheckingUpdates = MutableStateFlow(false)
+    val isCheckingUpdates: StateFlow<Boolean> = _isCheckingUpdates.asStateFlow()
+
+    private val thumbnailAttempted = ConcurrentHashMap.newKeySet<String>()
+
     init {
         refreshCacheSize()
+        refreshDeviceStorage()
+        viewModelScope.launch {
+            val prefs = settingsStore.preferences.first()
+            if (prefs.appLockEnabled) {
+                _appLocked.value = true
+            }
+        }
         viewModelScope.launch {
             transferManager.notices.collect { notice ->
                 when (notice) {
@@ -159,6 +283,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _filesFilter.value = _filesFilter.value.copy(selectedCategory = category)
     }
 
+    fun setSmartFilter(smartFilter: SmartFilter) {
+        _filesFilter.value = _filesFilter.value.copy(
+            smartFilter = smartFilter,
+            selectedFileIds = emptySet()
+        )
+    }
+
+    fun setTagFilter(tag: String?) {
+        val next = if (_filesFilter.value.selectedTag.equals(tag, ignoreCase = true)) null else tag
+        _filesFilter.value = _filesFilter.value.copy(selectedTag = next)
+    }
+
     fun setSortOption(sort: SortOption) {
         _filesFilter.value = _filesFilter.value.copy(sortOption = sort)
     }
@@ -170,6 +306,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openFolder(folderId: String?) {
         _filesFilter.value = _filesFilter.value.copy(currentFolderId = folderId, selectedFileIds = emptySet())
+    }
+
+    fun unlockVaultSession() {
+        _vaultUnlocked.value = true
+        _filesFilter.value = _filesFilter.value.copy(showVaultFolders = true)
+    }
+
+    fun lockVaultSession() {
+        _vaultUnlocked.value = false
+        val currentFolder = folders.value.firstOrNull { it.folderId == _filesFilter.value.currentFolderId }
+        _filesFilter.value = _filesFilter.value.copy(
+            showVaultFolders = false,
+            currentFolderId = if (currentFolder?.isVault == true) null else _filesFilter.value.currentFolderId
+        )
+    }
+
+    fun markAppUnlocked() {
+        _appLocked.value = false
+    }
+
+    fun verifyPinAndUnlock(pin: String): Boolean {
+        val storedHash = preferences.value.appLockPinHash ?: return false
+        val ok = HashUtils.sha256String(pin) == storedHash
+        if (ok) _appLocked.value = false
+        return ok
     }
 
     fun toggleFileSelection(clientFileId: String) {
@@ -207,41 +368,73 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun prepareUploadUris(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        val items = uris.map { uri ->
-            var name = "file_${System.currentTimeMillis()}"
-            var size = 0L
-            app.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (nameIdx >= 0) name = cursor.getString(nameIdx) ?: name
-                    if (sizeIdx >= 0) size = cursor.getLong(sizeIdx)
+        viewModelScope.launch {
+            val prefs = preferences.value
+            val peerId = prefs.activePeerId
+            val maxBytes = prefs.maxUploadFileSizeBytes.coerceAtMost(TransferManager.TELEGRAM_MAX_FILE_BYTES)
+            val items = withContext(Dispatchers.IO) {
+                uris.map { uri ->
+                    var name = "file_${System.currentTimeMillis()}"
+                    var size = 0L
+                    app.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            if (nameIdx >= 0) name = cursor.getString(nameIdx) ?: name
+                            if (sizeIdx >= 0) size = cursor.getLong(sizeIdx)
+                        }
+                    }
+                    val oversized = size > maxBytes
+                    val sha = if (oversized) null else HashUtils.sha256Uri(app.contentResolver, uri)
+                    val isDup = if (peerId != 0L && sha != null) {
+                        repository.findDuplicateBySha256(peerId, sha).isNotEmpty()
+                    } else {
+                        false
+                    }
+                    PendingUploadItem(uri, name, size, sha, isDup, oversized)
                 }
             }
-            PendingUploadItem(uri, name, size)
+            _pendingUploadItems.value = items
         }
-        _pendingUploadItems.value = items
     }
 
     fun clearPendingUploadItems() {
         _pendingUploadItems.value = emptyList()
     }
 
-    fun startUpload(targetFolderId: String?, deleteOriginalAfterUpload: Boolean) {
+    fun startUpload(
+        targetFolderId: String?,
+        deleteOriginalAfterUpload: Boolean,
+        skipDuplicates: Boolean = true
+    ) {
         val items = _pendingUploadItems.value
         if (items.isEmpty()) return
         viewModelScope.launch {
-            val peerId = preferences.value.activePeerId
+            val prefs = preferences.value
+            val peerId = prefs.activePeerId
             if (peerId == 0L || authState.value !is TelegramAuthState.Connected) {
                 _uiMessages.emit("Connect Telegram in Settings to upload")
                 return@launch
             }
+            val maxBytes = prefs.maxUploadFileSizeBytes.coerceAtMost(TransferManager.TELEGRAM_MAX_FILE_BYTES)
+            val validItems = items.filter { !it.exceedsSizeLimit && it.sizeBytes <= maxBytes }
+            val skippedOversized = items.size - validItems.size
+            if (validItems.isEmpty()) {
+                _uiMessages.emit("Selected files exceed max upload size limit")
+                _pendingUploadItems.value = emptyList()
+                return@launch
+            }
             transferManager.enqueueUploads(
                 peerId = peerId,
-                uris = items.map { it.uri },
+                uris = validItems.map { it.uri },
                 folderId = targetFolderId,
-                deleteOriginalAfterUpload = deleteOriginalAfterUpload
+                deleteOriginalAfterUpload = deleteOriginalAfterUpload,
+                skipDuplicates = skipDuplicates,
+                maxUploadFileSizeBytes = maxBytes
             )
+            if (skippedOversized > 0) {
+                _uiMessages.emit("Skipped $skippedOversized oversized file(s)")
+            }
             _pendingUploadItems.value = emptyList()
         }
     }
@@ -251,6 +444,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val res = transferManager.enqueueDownload(clientFileId, saveToDownloads)
             if (res.isFailure) {
                 _uiMessages.emit(res.exceptionOrNull()?.message ?: "Unable to start download")
+            }
+        }
+    }
+
+    fun ensureThumbnail(file: FileEntity) {
+        val canHaveThumb = file.category == MediaCategory.PHOTO ||
+            file.category == MediaCategory.VIDEO ||
+            file.category == MediaCategory.AUDIO ||
+            file.fileName.endsWith(".pdf", ignoreCase = true) ||
+            file.mimeType?.contains("pdf", ignoreCase = true) == true
+        if (!canHaveThumb) return
+
+        val existingThumb = file.thumbnailCachePath
+        if (!existingThumb.isNullOrBlank() && File(existingThumb).exists()) return
+        if (!thumbnailAttempted.add(file.clientFileId)) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val localPath = file.localFilePath?.takeIf { File(it).exists() }
+            if (localPath != null) {
+                val generated = ThumbnailHelper.generateThumbnailJpeg(
+                    context = app,
+                    sourceFile = File(localPath),
+                    mimeType = file.mimeType,
+                    fileName = file.fileName,
+                    cacheKey = file.clientFileId
+                )
+                if (generated != null) {
+                    app.database.fileDao().updateThumbnailCache(file.clientFileId, generated.path)
+                    return@launch
+                }
+            }
+
+            if (gateway.authState.value is TelegramAuthState.Connected &&
+                file.linkStatus == LinkStatus.LINKED &&
+                file.telegramPeerId != 0L &&
+                file.telegramMessageId != 0L
+            ) {
+                gateway.retrieveMessageMedia(file.telegramPeerId, file.telegramMessageId)
+                    .onSuccess { remote ->
+                        val thumbId = remote.thumbnailFileId
+                        if (thumbId != null && thumbId != 0) {
+                            gateway.downloadTelegramFile(thumbId, priority = 8).onSuccess { path ->
+                                app.database.fileDao().updateThumbnailCache(file.clientFileId, path)
+                            }
+                        } else if (!remote.localPathIfCached.isNullOrBlank()) {
+                            ThumbnailHelper.generateThumbnailJpeg(
+                                context = app,
+                                sourceFile = File(remote.localPathIfCached),
+                                mimeType = file.mimeType,
+                                fileName = file.fileName,
+                                cacheKey = file.clientFileId
+                            )?.let { gen ->
+                                app.database.fileDao().updateThumbnailCache(file.clientFileId, gen.path)
+                            }
+                        }
+                    }
             }
         }
     }
@@ -278,19 +527,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun cancelTransfer(taskId: String) = transferManager.cancelTask(taskId)
     fun clearFinishedTransfers() = viewModelScope.launch { transferManager.clearFinishedTasks() }
 
-    fun createFolder(name: String, colorKey: String = "blue") {
+    fun createFolder(name: String, colorKey: String = "blue", isVault: Boolean = false) {
         viewModelScope.launch {
             val peerId = preferences.value.activePeerId
             if (peerId == 0L) {
                 _uiMessages.emit("Connect Telegram in Settings first")
                 return@launch
             }
-            repository.createFolder(peerId, name, _filesFilter.value.currentFolderId, colorKey)
+            repository.createFolder(peerId, name, _filesFilter.value.currentFolderId, colorKey, isVault)
+            if (isVault) {
+                unlockVaultSession()
+            }
         }
     }
 
     fun renameFolder(folderId: String, newName: String) {
         viewModelScope.launch { repository.renameFolder(folderId, newName) }
+    }
+
+    fun toggleFolderVault(folder: FolderEntity) {
+        viewModelScope.launch {
+            val nextVault = !folder.isVault
+            repository.setFolderVault(folder.folderId, nextVault)
+            if (nextVault) {
+                _uiMessages.emit("Moved folder to Private Vault")
+            }
+        }
     }
 
     fun deleteFolder(folderId: String) {
@@ -315,6 +577,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleFavorite(file: FileEntity) {
         viewModelScope.launch { repository.toggleFavorite(file.clientFileId, file.isFavorite) }
+    }
+
+    fun updateTags(clientFileId: String, tagsCsv: String) {
+        viewModelScope.launch { repository.updateTags(clientFileId, tagsCsv) }
+    }
+
+    fun restoreFromTrash(clientFileId: String) {
+        viewModelScope.launch { repository.restoreFromTrash(clientFileId) }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch {
+            val peerId = preferences.value.activePeerId
+            if (peerId != 0L) {
+                val count = repository.emptyTrashForPeer(peerId)
+                _uiMessages.emit("Removed $count file(s) permanently from Cloud")
+            }
+        }
     }
 
     fun deleteFile(clientFileId: String, choice: DeleteChoice) {
@@ -385,10 +665,134 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAutoDownload(enabled: Boolean) = viewModelScope.launch { settingsStore.setAutoDownloadPreviews(enabled) }
     fun setConfirmBeforeDelete(enabled: Boolean) = viewModelScope.launch { settingsStore.setConfirmBeforeDelete(enabled) }
 
+    fun setAppLockEnabled(enabled: Boolean, rawPin: String? = null) {
+        viewModelScope.launch {
+            val pinHash = rawPin?.takeIf { it.isNotBlank() }?.let { HashUtils.sha256String(it) }
+            settingsStore.setAppLock(enabled, pinHash)
+        }
+    }
+
+    fun setAutoMetadataBackup(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setAutoMetadataBackup(enabled)
+            if (enabled) backupManager.scheduleAutoBackupIfEnabled()
+        }
+    }
+
+    fun setAutoPhotoBackupFolder(uri: Uri, label: String) {
+        viewModelScope.launch {
+            settingsStore.setAutoPhotoBackupConfig(
+                folderUri = uri.toString(),
+                folderLabel = label
+            )
+            if (preferences.value.autoPhotoBackupEnabled) {
+                AutoBackupWorker.syncSchedule(app, true, preferences.value.autoPhotoBackupWifiOnly)
+            }
+        }
+    }
+
+    fun setAutoPhotoBackupEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setAutoPhotoBackupConfig(enabled = enabled)
+            AutoBackupWorker.syncSchedule(app, enabled, preferences.value.autoPhotoBackupWifiOnly)
+        }
+    }
+
+    fun setAutoPhotoBackupWifiOnly(wifiOnly: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setAutoPhotoBackupConfig(wifiOnly = wifiOnly)
+            AutoBackupWorker.syncSchedule(app, preferences.value.autoPhotoBackupEnabled, wifiOnly)
+        }
+    }
+
+    fun setAutoPhotoBackupDeleteOriginal(deleteOriginal: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setAutoPhotoBackupConfig(deleteOriginal = deleteOriginal)
+        }
+    }
+
+    fun triggerAutoPhotoBackupNow() {
+        val prefs = preferences.value
+        if (prefs.autoPhotoBackupFolderUri.isNullOrBlank()) {
+            viewModelScope.launch { _uiMessages.emit("Select a backup folder first") }
+            return
+        }
+        AutoBackupWorker.triggerNow(app, prefs.autoPhotoBackupWifiOnly)
+        viewModelScope.launch { _uiMessages.emit("Auto photo backup queued") }
+    }
+
+    fun setMaxUploadFileSizeBytes(bytes: Long) {
+        viewModelScope.launch { settingsStore.setMaxUploadFileSizeBytes(bytes) }
+    }
+
+    fun setAutoUpdateEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setAutoUpdateEnabled(enabled) }
+    }
+
+    fun setUpdateChannel(channel: String) {
+        viewModelScope.launch {
+            settingsStore.setUpdateChannel(channel)
+            _availableUpdate.value = null
+            if (preferences.value.autoUpdateEnabled) {
+                checkForUpdates(silent = true)
+            }
+        }
+    }
+
+    fun maybeRunAutoUpdateCheck() {
+        viewModelScope.launch {
+            val prefs = settingsStore.preferences.first()
+            if (!prefs.autoUpdateEnabled) return@launch
+            val now = System.currentTimeMillis()
+            val cooldownMs = 6L * 60L * 60L * 1000L
+            if (now - prefs.lastUpdateCheckAt < cooldownMs) return@launch
+            checkForUpdates(silent = true)
+        }
+    }
+
+    fun openAvailableUpdateDialog() {
+        _availableUpdate.value?.let { _updateCheckResult.value = it }
+    }
+
+    fun dismissAvailableUpdateBanner() {
+        _availableUpdate.value = null
+    }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        viewModelScope.launch {
+            if (_isCheckingUpdates.value) return@launch
+            _isCheckingUpdates.value = true
+            val prefs = settingsStore.preferences.first()
+            val res = updateChecker.checkForUpdates(prefs.updateChannel)
+            res.onSuccess { info ->
+                settingsStore.setLastUpdateCheckAt(System.currentTimeMillis())
+                val hasActionableUpdate = info.isUpdateAvailable || info.isBelowMinimumSupported
+                _availableUpdate.value = if (hasActionableUpdate) info else null
+                if (!silent) {
+                    _updateCheckResult.value = info
+                } else if (hasActionableUpdate && info.latestVersionCode > prefs.lastPromptedUpdateCode) {
+                    _updateCheckResult.value = info
+                    settingsStore.setLastPromptedUpdateCode(info.latestVersionCode)
+                }
+            }.onFailure { err ->
+                if (!silent) {
+                    _uiMessages.emit(err.message ?: "Update check failed")
+                }
+            }
+            _isCheckingUpdates.value = false
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _updateCheckResult.value = null
+    }
+
     fun clearCache() {
         viewModelScope.launch {
+            thumbnailAttempted.clear()
             repository.clearAppCacheOnly()
             refreshCacheSize()
+            refreshDeviceStorage()
             _uiMessages.emit("Cache cleared")
         }
     }
@@ -396,6 +800,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshCacheSize() {
         viewModelScope.launch {
             _cacheSizeBytes.value = repository.calculateCacheSizeBytes()
+        }
+    }
+
+    fun refreshDeviceStorage() {
+        viewModelScope.launch {
+            _deviceStorage.value = DeviceStorageHelper.readInternalStorageStats()
         }
     }
 

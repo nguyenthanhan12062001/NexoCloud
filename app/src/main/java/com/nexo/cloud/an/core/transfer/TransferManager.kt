@@ -16,6 +16,8 @@ import com.nexo.cloud.an.core.model.TransferStatus
 import com.nexo.cloud.an.core.model.TransferType
 import com.nexo.cloud.an.core.telegram.TdLibTelegramGateway
 import com.nexo.cloud.an.core.telegram.TelegramGateway
+import com.nexo.cloud.an.core.util.HashUtils
+import com.nexo.cloud.an.core.util.ThumbnailHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -92,12 +94,33 @@ class TransferManager(
         peerId: Long,
         uris: List<Uri>,
         folderId: String?,
-        deleteOriginalAfterUpload: Boolean
+        deleteOriginalAfterUpload: Boolean,
+        skipDuplicates: Boolean = false,
+        maxUploadFileSizeBytes: Long = TELEGRAM_MAX_FILE_BYTES
     ) {
+        val effectiveLimit = maxUploadFileSizeBytes.coerceIn(10L * 1024L * 1024L, TELEGRAM_MAX_FILE_BYTES)
+        var skippedDuplicates = 0
+        var rejectedOversize = 0
         for (uri in uris) {
             val meta = resolveUriMetadata(uri)
+            if (meta.sizeBytes > effectiveLimit) {
+                rejectedOversize++
+                continue
+            }
             val taskId = UUID.randomUUID().toString()
             val stagingFile = copyUriToStaging(uri, taskId, meta.fileName)
+            if (stagingFile != null && stagingFile.length() > effectiveLimit) {
+                stagingFile.delete()
+                rejectedOversize++
+                continue
+            }
+            val sha256 = stagingFile?.let { HashUtils.sha256File(it) }
+            if (skipDuplicates && sha256 != null && fileDao.findBySha256(peerId, sha256).isNotEmpty()) {
+                stagingFile.delete()
+                skippedDuplicates++
+                continue
+            }
+            val actualSize = if (meta.sizeBytes > 0L) meta.sizeBytes else (stagingFile?.length() ?: 0L)
             val now = System.currentTimeMillis()
             val task = TransferTaskEntity(
                 taskId = taskId,
@@ -114,16 +137,23 @@ class TransferManager(
                 deleteOriginalAfterUpload = deleteOriginalAfterUpload,
                 status = if (stagingFile != null) TransferStatus.QUEUED else TransferStatus.FAILED,
                 bytesTransferred = 0L,
-                totalBytes = meta.sizeBytes,
+                totalBytes = actualSize,
                 speedBytesPerSec = 0L,
                 errorMessage = if (stagingFile == null) "Unable to read source file" else null,
                 createdAt = now,
-                updatedAt = now
+                updatedAt = now,
+                sha256 = sha256
             )
             transferDao.upsert(task)
             if (stagingFile != null) {
                 launchUploadJob(taskId)
             }
+        }
+        if (skippedDuplicates > 0) {
+            _notices.emit(TransferUserNotice.Info("Skipped $skippedDuplicates duplicate file(s)"))
+        }
+        if (rejectedOversize > 0) {
+            _notices.emit(TransferUserNotice.Info("Skipped $rejectedOversize file(s) exceeding upload size limit"))
         }
     }
 
@@ -251,11 +281,24 @@ class TransferManager(
                     taskId, TransferStatus.RUNNING, 0L, task.totalBytes, 0L, null, System.currentTimeMillis()
                 )
 
+                val newClientFileId = UUID.randomUUID().toString()
+                val localThumb = ThumbnailHelper.generateThumbnailJpeg(
+                    context = context,
+                    sourceFile = File(stagingPath),
+                    mimeType = task.mimeType,
+                    fileName = task.fileName,
+                    cacheKey = newClientFileId
+                )
+
                 val uploadResult = gateway.uploadMediaToPeer(
                     peerId = task.telegramPeerId,
                     localPath = stagingPath,
                     fileName = task.fileName,
                     mimeType = task.mimeType,
+                    thumbPath = localThumb?.path,
+                    thumbWidth = localThumb?.width,
+                    thumbHeight = localThumb?.height,
+                    durationSec = localThumb?.durationSec,
                     onTdFileAssigned = { tdFileId ->
                         scope.launch {
                             transferDao.updateTelegramFileId(taskId, tdFileId, System.currentTimeMillis())
@@ -274,7 +317,6 @@ class TransferManager(
 
                 // Mandatory: commit Room FileEntity ONLY after Telegram confirms permanent message
                 val uploaded = uploadResult.getOrThrow()
-                val newClientFileId = UUID.randomUUID().toString()
                 val finalSize = if (uploaded.finalFileSize > 0L) uploaded.finalFileSize else task.totalBytes
                 val entity = FileEntity(
                     clientFileId = newClientFileId,
@@ -290,11 +332,24 @@ class TransferManager(
                     isFavorite = false,
                     tagsCsv = "",
                     uploadedAt = uploaded.uploadedAtMillis,
+                    durationSec = uploaded.durationSec ?: localThumb?.durationSec,
+                    width = uploaded.width ?: localThumb?.width,
+                    height = uploaded.height ?: localThumb?.height,
+                    thumbnailCachePath = localThumb?.path ?: uploaded.localPathIfCached,
                     localFilePath = null,
                     isUserDownloaded = false,
-                    linkStatus = LinkStatus.LINKED
+                    linkStatus = LinkStatus.LINKED,
+                    sha256 = task.sha256
                 )
                 fileDao.upsert(entity)
+
+                if (entity.thumbnailCachePath == null && uploaded.thumbnailFileId != null && uploaded.thumbnailFileId != 0) {
+                    scope.launch {
+                        gateway.downloadTelegramFile(uploaded.thumbnailFileId, priority = 8).onSuccess { path ->
+                            fileDao.updateThumbnailCache(newClientFileId, path)
+                        }
+                    }
+                }
 
                 // Clean up staging copy
                 runCatching { File(stagingPath).delete() }
@@ -388,6 +443,22 @@ class TransferManager(
                     localPath = finalLocalPath,
                     isUserDownloaded = saveToUserDownloads
                 )
+                if (record.thumbnailCachePath.isNullOrBlank() || !File(record.thumbnailCachePath).exists()) {
+                    ThumbnailHelper.generateThumbnailJpeg(
+                        context = context,
+                        sourceFile = File(finalLocalPath),
+                        mimeType = record.mimeType,
+                        fileName = record.fileName,
+                        cacheKey = record.clientFileId
+                    )?.let { thumb ->
+                        fileDao.updateThumbnailCache(record.clientFileId, thumb.path)
+                    }
+                }
+                if (record.sha256 == null) {
+                    HashUtils.sha256File(File(finalLocalPath))?.let { computed ->
+                        fileDao.updateSha256(record.clientFileId, computed)
+                    }
+                }
                 fileDao.updateLinkStatus(record.clientFileId, LinkStatus.LINKED)
 
                 val doneSize = maxOf(record.fileSize, File(finalLocalPath).length())
@@ -474,5 +545,9 @@ class TransferManager(
         if (!deletedDirectly) {
             _notices.emit(TransferUserNotice.SourceDeleteRequiresPermission(uri, fileName))
         }
+    }
+
+    companion object {
+        const val TELEGRAM_MAX_FILE_BYTES = 2000L * 1024L * 1024L
     }
 }

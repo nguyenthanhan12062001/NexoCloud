@@ -63,6 +63,7 @@ fun FilePreviewScreen(
     onDownload: (String) -> Unit,
     onToggleFavorite: (FileEntity) -> Unit,
     onRename: (String, String) -> Unit,
+    onUpdateTags: (String, String) -> Unit,
     onMove: (String, String?) -> Unit,
     onDelete: (String, DeleteChoice) -> Unit
 ) {
@@ -80,6 +81,7 @@ fun FilePreviewScreen(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showMoveDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
+    var showTagsDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -160,6 +162,10 @@ fun FilePreviewScreen(
                             onClick = { showMoreMenu = false; showRenameDialog = true }
                         )
                         DropdownMenuItem(
+                            text = { Text(stringResource(R.string.edit_tags_title)) },
+                            onClick = { showMoreMenu = false; showTagsDialog = true }
+                        )
+                        DropdownMenuItem(
                             text = { Text(stringResource(R.string.move)) },
                             onClick = { showMoreMenu = false; showMoveDialog = true }
                         )
@@ -223,6 +229,13 @@ fun FilePreviewScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (currentFile.tagsCsv.isNotBlank()) {
+                            Text(
+                                text = "#${currentFile.tagsCsv}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
 
@@ -297,14 +310,26 @@ fun FilePreviewScreen(
         )
     }
 
+    if (showTagsDialog) {
+        EditTagsDialog(
+            initialTagsCsv = currentFile.tagsCsv,
+            onConfirm = { tags ->
+                onUpdateTags(currentFile.clientFileId, tags)
+                showTagsDialog = false
+            },
+            onDismiss = { showTagsDialog = false }
+        )
+    }
+
     if (showDeleteDialog) {
         DeleteChoiceDialog(
             targetName = currentFile.fileName,
+            isInsideTrash = currentFile.isTrashed,
             onChoice = { choice ->
                 showDeleteDialog = false
                 if (choice != DeleteChoice.CANCEL) {
                     onDelete(currentFile.clientFileId, choice)
-                    if (choice == DeleteChoice.CLOUD_AND_DEVICE) {
+                    if (choice == DeleteChoice.CLOUD_AND_DEVICE || choice == DeleteChoice.MOVE_TO_TRASH) {
                         onBack()
                     }
                 }

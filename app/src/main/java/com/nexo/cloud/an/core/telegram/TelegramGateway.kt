@@ -39,7 +39,12 @@ data class TelegramUploadedMessage(
     val telegramMessageId: Long,
     val telegramFileId: Int,
     val uploadedAtMillis: Long,
-    val finalFileSize: Long
+    val finalFileSize: Long,
+    val thumbnailFileId: Int? = null,
+    val durationSec: Int? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    val localPathIfCached: String? = null
 )
 
 interface TelegramGateway {
@@ -71,6 +76,10 @@ interface TelegramGateway {
         fileName: String,
         mimeType: String?,
         caption: String? = null,
+        thumbPath: String? = null,
+        thumbWidth: Int? = null,
+        thumbHeight: Int? = null,
+        durationSec: Int? = null,
         onTdFileAssigned: (Int) -> Unit = {}
     ): Result<TelegramUploadedMessage>
 

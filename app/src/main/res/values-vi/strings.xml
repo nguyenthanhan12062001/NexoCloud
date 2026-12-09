@@ -155,4 +155,72 @@
     <string name="discovery_step_files">Duyệt thư mục ảo, lọc theo loại tệp hoặc nhấn + để tải lên và tùy chọn xóa bản gốc trên máy.</string>
     <string name="discovery_step_transfers">Theo dõi tốc độ tải lên/xuống trực tiếp, tạm dừng, tiếp tục hoặc thử lại khi gặp lỗi.</string>
     <string name="discovery_step_settings">Kết nối tài khoản Telegram bất cứ lúc nào tại đây, tùy chỉnh ngôn ngữ và sao lưu metadata thư viện.</string>
+
+    <!-- Soft Trash, Deduplication & Tags -->
+    <string name="delete_soft_trash_toggle">Chuyển vào Thùng rác 30 ngày (giữ bản Telegram tới khi dọn)</string>
+    <string name="trash_permanent_warning">Hành động này sẽ xóa vĩnh viễn tin nhắn gốc trên Telegram Cloud và mọi bản lưu trên máy.</string>
+    <string name="trash_delete_permanently">Xóa vĩnh viễn</string>
+    <string name="trash_restore">Khôi phục</string>
+    <string name="trash_banner_desc">Tệp trong Thùng rác được giữ để khôi phục trong 30 ngày trước khi xóa vĩnh viễn trên cloud.</string>
+    <string name="trash_empty_action">Dọn thùng rác</string>
+    <string name="trash_empty_title">Thùng rác trống</string>
+    <string name="trash_empty_desc">Các tệp cloud đã chuyển vào thùng rác sẽ hiển thị tại đây trong 30 ngày.</string>
+    <string name="duplicate_found_banner">Phát hiện %1$d tệp trùng lặp trong thư viện</string>
+    <string name="duplicate_skip_toggle">Tự động bỏ qua tệp trùng lặp</string>
+    <string name="edit_tags_title">Chỉnh sửa thẻ (Tags)</string>
+    <string name="edit_tags_hint">congviec, hoadon, 2026</string>
+    <string name="edit_tags_helper">Phân cách nhiều thẻ bằng dấu phẩy.</string>
+
+    <!-- Smart Filters & Private Vault -->
+    <string name="vault_folder_toggle">Khóa trong Kho riêng tư (Vault)</string>
+    <string name="vault_toggle_desc">Hiện hoặc ẩn các thư mục Kho riêng tư</string>
+    <string name="vault_badge">Kho riêng</string>
+    <string name="vault_lock_folder">Chuyển vào Kho riêng tư</string>
+    <string name="vault_unlock_folder">Gỡ khỏi Kho riêng tư</string>
+    <string name="filter_all">Tất cả</string>
+    <string name="filter_favorites">Yêu thích</string>
+    <string name="filter_large">Lớn 10MB+</string>
+    <string name="filter_unfiled">Chưa phân loại</string>
+    <string name="filter_offline">Đã lưu máy</string>
+    <string name="filter_duplicates">Trùng lặp</string>
+    <string name="filter_trash_count">Thùng rác (%1$d)</string>
+
+    <!-- App Lock, Auto Photo Backup, Auto Metadata Sync & Updates -->
+    <string name="section_security">Bảo mật &amp; Riêng tư</string>
+    <string name="app_lock_toggle">Khóa ứng dụng (Sinh trắc học / PIN)</string>
+    <string name="app_lock_set_pin_title">Đặt mã PIN dự phòng</string>
+    <string name="app_lock_set_pin_desc">Nhập mã PIN 4–6 chữ số để khóa NexoCloud và mở Kho riêng tư.</string>
+    <string name="app_lock_pin_hint">Mã PIN 4–6 số</string>
+    <string name="app_lock_screen_title">NexoCloud đang khóa</string>
+    <string name="app_lock_screen_desc">Xác thực bằng sinh trắc học hoặc mã PIN để mở thư viện của bạn.</string>
+    <string name="app_lock_unlock_biometric">Mở bằng Sinh trắc học</string>
+    <string name="app_lock_unlock_pin">Mở bằng mã PIN</string>
+
+    <string name="auto_backup_section">Tự động sao lưu ảnh</string>
+    <string name="auto_backup_enable">Bật sao lưu ảnh nền tự động</string>
+    <string name="auto_backup_pick_folder">Thư mục trên máy cần theo dõi</string>
+    <string name="auto_backup_no_folder">Chạm để chọn thư mục</string>
+    <string name="auto_backup_wifi_only">Chỉ sao lưu qua Wi-Fi</string>
+    <string name="auto_backup_delete_orig">Xóa file gốc sau khi sao lưu</string>
+    <string name="auto_backup_run_now">Sao lưu thư mục ngay</string>
+    <string name="auto_metadata_backup_toggle">Tự động đồng bộ metadata lên Saved Messages</string>
+
+    <string name="update_channel_label">Kênh cập nhật</string>
+    <string name="update_check_action">Kiểm tra cập nhật</string>
+    <string name="update_available_title">Có bản mới: v%1$s</string>
+    <string name="update_up_to_date_title">Bạn đang dùng bản mới nhất</string>
+    <string name="update_version_compare">Hiện tại: v%1$s • Mới nhất: v%2$s</string>
+    <string name="update_below_minimum_warning">Phiên bản này thấp hơn mức tối thiểu được hỗ trợ. Vui lòng cập nhật qua GitHub Releases.</string>
+    <string name="update_open_release">Mở trang phát hành</string>
+
+    <string name="storage_cloud_used_label">Đã tải lên Cloud</string>
+    <string name="storage_cloud_unlimited">Không giới hạn</string>
+    <string name="storage_per_file_cap">Tối đa %1$s / file</string>
+    <string name="storage_device_label">Bộ nhớ thiết bị (Đã dùng / Tổng)</string>
+    <string name="max_upload_limit_label">Giới hạn tải lên tối đa / file</string>
+    <string name="upload_oversized_warning">%1$d file vượt quá giới hạn (%2$s) và sẽ bị bỏ qua.</string>
+    <string name="auto_update_enable">Tự động kiểm tra cập nhật</string>
+    <string name="update_tap_to_view">Chạm để cập nhật</string>
+    <string name="update_download_apk">Tải APK</string>
+    <string name="about_github_repo">Mã nguồn GitHub</string>
 </resources>

@@ -6,22 +6,24 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.nexo.cloud.an.core.model.LinkStatus
-import com.nexo.cloud.an.core.model.MediaCategory
 import com.nexo.cloud.an.core.model.TransferStatus
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FileDao {
-    @Query("SELECT * FROM files WHERE telegramPeerId = :peerId ORDER BY uploadedAt DESC")
+    @Query("SELECT * FROM files WHERE telegramPeerId = :peerId AND isTrashed = 0 ORDER BY uploadedAt DESC")
     fun observeFilesForPeer(peerId: Long): Flow<List<FileEntity>>
 
-    @Query("SELECT * FROM files WHERE telegramPeerId = :peerId ORDER BY uploadedAt DESC LIMIT :limit")
+    @Query("SELECT * FROM files WHERE telegramPeerId = :peerId AND isTrashed = 1 ORDER BY trashedAt DESC")
+    fun observeTrashedForPeer(peerId: Long): Flow<List<FileEntity>>
+
+    @Query("SELECT * FROM files WHERE telegramPeerId = :peerId AND isTrashed = 0 ORDER BY uploadedAt DESC LIMIT :limit")
     fun observeRecentFilesForPeer(peerId: Long, limit: Int = 9): Flow<List<FileEntity>>
 
-    @Query("SELECT COALESCE(SUM(fileSize), 0) FROM files WHERE telegramPeerId = :peerId")
+    @Query("SELECT COALESCE(SUM(fileSize), 0) FROM files WHERE telegramPeerId = :peerId AND isTrashed = 0")
     fun observeTotalBytesForPeer(peerId: Long): Flow<Long>
 
-    @Query("SELECT COUNT(*) FROM files WHERE telegramPeerId = :peerId")
+    @Query("SELECT COUNT(*) FROM files WHERE telegramPeerId = :peerId AND isTrashed = 0")
     fun observeTotalCountForPeer(peerId: Long): Flow<Int>
 
     @Query("SELECT * FROM files WHERE clientFileId = :clientFileId LIMIT 1")
@@ -33,13 +35,19 @@ interface FileDao {
     @Query("SELECT * FROM files WHERE telegramPeerId = :peerId AND telegramMessageId = :messageId LIMIT 1")
     suspend fun getByTelegramRef(peerId: Long, messageId: Long): FileEntity?
 
-    @Query("SELECT * FROM files WHERE telegramPeerId = :peerId")
+    @Query("SELECT * FROM files WHERE telegramPeerId = :peerId AND sha256 = :sha256 AND isTrashed = 0")
+    suspend fun findBySha256(peerId: Long, sha256: String): List<FileEntity>
+
+    @Query("SELECT * FROM files WHERE telegramPeerId = :peerId AND isTrashed = 0")
     suspend fun getAllForPeerSnapshot(peerId: Long): List<FileEntity>
+
+    @Query("SELECT * FROM files WHERE isTrashed = 1 AND trashedAt IS NOT NULL AND trashedAt < :cutoffMs")
+    suspend fun getExpiredTrashed(cutoffMs: Long): List<FileEntity>
 
     @Query("SELECT * FROM files")
     suspend fun getAllSnapshot(): List<FileEntity>
 
-    @Query("SELECT * FROM files WHERE telegramPeerId = :peerId AND folderId = :folderId ORDER BY uploadedAt DESC")
+    @Query("SELECT * FROM files WHERE telegramPeerId = :peerId AND folderId = :folderId AND isTrashed = 0 ORDER BY uploadedAt DESC")
     suspend fun getFilesInFolder(peerId: Long, folderId: String): List<FileEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -62,6 +70,15 @@ interface FileDao {
 
     @Query("UPDATE files SET tagsCsv = :tagsCsv WHERE clientFileId = :clientFileId")
     suspend fun setTags(clientFileId: String, tagsCsv: String)
+
+    @Query("UPDATE files SET sha256 = :sha256 WHERE clientFileId = :clientFileId")
+    suspend fun updateSha256(clientFileId: String, sha256: String)
+
+    @Query("UPDATE files SET isTrashed = 1, trashedAt = :trashedAt WHERE clientFileId = :clientFileId")
+    suspend fun moveToTrash(clientFileId: String, trashedAt: Long)
+
+    @Query("UPDATE files SET isTrashed = 0, trashedAt = NULL WHERE clientFileId = :clientFileId")
+    suspend fun restoreFromTrash(clientFileId: String)
 
     @Query("UPDATE files SET localFilePath = :localPath, isUserDownloaded = :isUserDownloaded WHERE clientFileId = :clientFileId")
     suspend fun updateLocalFile(clientFileId: String, localPath: String?, isUserDownloaded: Boolean)
@@ -110,6 +127,9 @@ interface FolderDao {
 
     @Query("UPDATE folders SET folderName = :newName WHERE folderId = :folderId")
     suspend fun rename(folderId: String, newName: String)
+
+    @Query("UPDATE folders SET isVault = :isVault WHERE folderId = :folderId")
+    suspend fun setVault(folderId: String, isVault: Boolean)
 
     @Query("DELETE FROM folders WHERE folderId = :folderId")
     suspend fun deleteById(folderId: String)
@@ -177,5 +197,17 @@ interface SyncCheckpointDao {
     suspend fun upsert(checkpoint: SyncCheckpointEntity)
 
     @Query("DELETE FROM sync_checkpoints")
+    suspend fun clearAll()
+}
+
+@Dao
+interface AutoBackupRecordDao {
+    @Query("SELECT COUNT(*) FROM auto_backup_records WHERE telegramPeerId = :peerId AND (docUri = :docUri OR sha256 = :sha256)")
+    suspend fun countExisting(peerId: Long, docUri: String, sha256: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(record: AutoBackupRecordEntity)
+
+    @Query("DELETE FROM auto_backup_records")
     suspend fun clearAll()
 }

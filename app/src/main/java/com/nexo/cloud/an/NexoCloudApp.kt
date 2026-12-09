@@ -3,6 +3,7 @@ package com.nexo.cloud.an
 import android.app.Application
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
+import com.nexo.cloud.an.core.backup.AutoBackupWorker
 import com.nexo.cloud.an.core.backup.MetadataBackupManager
 import com.nexo.cloud.an.core.data.LibraryRepository
 import com.nexo.cloud.an.core.data.local.NexoDatabase
@@ -12,6 +13,7 @@ import com.nexo.cloud.an.core.telegram.TdLibTelegramGateway
 import com.nexo.cloud.an.core.telegram.TelegramAuthStateHolder
 import com.nexo.cloud.an.core.telegram.TelegramGateway
 import com.nexo.cloud.an.core.transfer.TransferManager
+import com.nexo.cloud.an.core.update.AppUpdateChecker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +34,8 @@ class NexoCloudApp : Application() {
     lateinit var transferManager: TransferManager
         private set
     lateinit var backupManager: MetadataBackupManager
+        private set
+    lateinit var updateChecker: AppUpdateChecker
         private set
     lateinit var repository: LibraryRepository
         private set
@@ -61,8 +65,10 @@ class NexoCloudApp : Application() {
             gateway = telegramGateway,
             fileDao = database.fileDao(),
             folderDao = database.folderDao(),
-            activityDao = database.activityDao()
+            activityDao = database.activityDao(),
+            settingsStore = settingsStore
         )
+        updateChecker = AppUpdateChecker()
         repository = LibraryRepository(
             context = this,
             fileDao = database.fileDao(),
@@ -70,9 +76,11 @@ class NexoCloudApp : Application() {
             transferDao = database.transferDao(),
             activityDao = database.activityDao(),
             checkpointDao = database.syncCheckpointDao(),
+            autoBackupRecordDao = database.autoBackupRecordDao(),
             settingsStore = settingsStore,
             gateway = telegramGateway,
-            syncEngine = syncEngine
+            syncEngine = syncEngine,
+            backupManager = backupManager
         )
 
         telegramGateway.initialize()
@@ -80,6 +88,12 @@ class NexoCloudApp : Application() {
         appScope.launch {
             val prefs = settingsStore.preferences.first()
             applyAppLocale(prefs.languageCode)
+            AutoBackupWorker.syncSchedule(
+                context = this@NexoCloudApp,
+                enabled = prefs.autoPhotoBackupEnabled,
+                wifiOnly = prefs.autoPhotoBackupWifiOnly
+            )
+            repository.purgeExpiredTrash(30)
         }
         TelegramAuthStateHolder.bindAutoPeerSelection(telegramGateway, settingsStore, syncEngine)
     }

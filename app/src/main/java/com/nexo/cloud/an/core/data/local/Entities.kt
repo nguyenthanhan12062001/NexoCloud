@@ -13,7 +13,9 @@ import com.nexo.cloud.an.core.model.TransferType
     indices = [
         Index(value = ["telegramPeerId", "telegramMessageId"], unique = true),
         Index(value = ["telegramPeerId", "folderId"]),
-        Index(value = ["telegramPeerId", "category"])
+        Index(value = ["telegramPeerId", "category"]),
+        Index(value = ["telegramPeerId", "sha256"]),
+        Index(value = ["telegramPeerId", "isTrashed"])
     ]
 )
 data class FileEntity(
@@ -36,7 +38,10 @@ data class FileEntity(
     val thumbnailCachePath: String? = null,
     val localFilePath: String? = null,
     val isUserDownloaded: Boolean = false,
-    val linkStatus: LinkStatus = LinkStatus.LINKED
+    val linkStatus: LinkStatus = LinkStatus.LINKED,
+    val sha256: String? = null,
+    val isTrashed: Boolean = false,
+    val trashedAt: Long? = null
 )
 
 @Entity(
@@ -51,7 +56,8 @@ data class FolderEntity(
     val folderName: String,
     val parentFolderId: String? = null,
     val colorKey: String = "blue",
-    val createdAt: Long
+    val createdAt: Long,
+    val isVault: Boolean = false
 )
 
 @Entity(
@@ -77,7 +83,8 @@ data class TransferTaskEntity(
     val speedBytesPerSec: Long = 0L,
     val errorMessage: String? = null,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val sha256: String? = null
 )
 
 @Entity(
@@ -97,4 +104,15 @@ data class SyncCheckpointEntity(
     @PrimaryKey val telegramPeerId: Long,
     val lastSyncedMessageId: Long,
     val lastSyncedAt: Long
+)
+
+@Entity(
+    tableName = "auto_backup_records",
+    indices = [Index(value = ["telegramPeerId", "sha256"])]
+)
+data class AutoBackupRecordEntity(
+    @PrimaryKey val docUri: String,
+    val sha256: String,
+    val telegramPeerId: Long,
+    val backedUpAt: Long
 )

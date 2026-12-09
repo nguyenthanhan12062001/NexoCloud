@@ -120,7 +120,12 @@ class TdLibTelegramGateway(private val context: Context) : TelegramGateway {
                     telegramMessageId = msg.id,
                     telegramFileId = media?.telegramFileId ?: (pendingSendFileIds[oldId] ?: 0),
                     uploadedAtMillis = msg.date.toLong() * 1000L,
-                    finalFileSize = media?.fileSize ?: 0L
+                    finalFileSize = media?.fileSize ?: 0L,
+                    thumbnailFileId = media?.thumbnailFileId,
+                    durationSec = media?.durationSec,
+                    width = media?.width,
+                    height = media?.height,
+                    localPathIfCached = media?.localPathIfCached
                 )
                 pendingSendFileIds.remove(oldId)
                 pendingSendWaiters.remove(oldId)?.complete(Result.success(uploaded))
@@ -346,9 +351,20 @@ class TdLibTelegramGateway(private val context: Context) : TelegramGateway {
         fileName: String,
         mimeType: String?,
         caption: String?,
+        thumbPath: String?,
+        thumbWidth: Int?,
+        thumbHeight: Int?,
+        durationSec: Int?,
         onTdFileAssigned: (Int) -> Unit
     ): Result<TelegramUploadedMessage> {
         val inputFile = TdApi.InputFileLocal(localPath)
+        val inputThumb = thumbPath?.takeIf { File(it).exists() }?.let { path ->
+            TdApi.InputThumbnail().apply {
+                thumbnail = TdApi.InputFileLocal(path)
+                width = thumbWidth ?: 0
+                height = thumbHeight ?: 0
+            }
+        }
         val formattedCaption = caption?.takeIf { it.isNotBlank() }?.let { TdApi.FormattedText(it, null) }
         val inputContent: TdApi.InputMessageContent = when {
             mimeType?.startsWith("image/") == true -> TdApi.InputMessagePhoto().apply {
@@ -358,6 +374,10 @@ class TdLibTelegramGateway(private val context: Context) : TelegramGateway {
             mimeType?.startsWith("video/") == true -> TdApi.InputMessageVideo().apply {
                 video = TdApi.InputVideo().apply {
                     this.video = inputFile
+                    this.thumbnail = inputThumb
+                    this.duration = durationSec ?: 0
+                    this.width = thumbWidth ?: 0
+                    this.height = thumbHeight ?: 0
                     this.supportsStreaming = true
                 }
                 this.caption = formattedCaption
@@ -365,6 +385,8 @@ class TdLibTelegramGateway(private val context: Context) : TelegramGateway {
             mimeType?.startsWith("audio/") == true -> TdApi.InputMessageAudio().apply {
                 audio = TdApi.InputAudio().apply {
                     this.audio = inputFile
+                    this.albumCoverThumbnail = inputThumb
+                    this.duration = durationSec ?: 0
                     this.title = fileName.substringBeforeLast('.')
                 }
                 this.caption = formattedCaption
@@ -372,6 +394,7 @@ class TdLibTelegramGateway(private val context: Context) : TelegramGateway {
             else -> TdApi.InputMessageDocument().apply {
                 document = TdApi.InputDocument().apply {
                     this.document = inputFile
+                    this.thumbnail = inputThumb
                 }
                 this.caption = formattedCaption
             }

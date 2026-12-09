@@ -7,12 +7,21 @@ import com.nexo.cloud.an.core.data.local.ActivityEntity
 import com.nexo.cloud.an.core.data.local.FileDao
 import com.nexo.cloud.an.core.data.local.FolderDao
 import com.nexo.cloud.an.core.data.local.FolderEntity
+import com.nexo.cloud.an.core.data.preferences.SettingsStore
 import com.nexo.cloud.an.core.model.BackupFileOverride
 import com.nexo.cloud.an.core.model.BackupFolderRecord
 import com.nexo.cloud.an.core.model.BackupPayloadV1
 import com.nexo.cloud.an.core.model.BackupPeerRef
 import com.nexo.cloud.an.core.model.PeerType
+import com.nexo.cloud.an.core.model.TelegramAuthState
 import com.nexo.cloud.an.core.telegram.TelegramGateway
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -23,11 +32,28 @@ class MetadataBackupManager(
     private val gateway: TelegramGateway,
     private val fileDao: FileDao,
     private val folderDao: FolderDao,
-    private val activityDao: ActivityDao
+    private val activityDao: ActivityDao,
+    private val settingsStore: SettingsStore
 ) {
     private val json = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
+    }
+
+    private val autoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var scheduledAutoBackupJob: Job? = null
+
+    fun scheduleAutoBackupIfEnabled() {
+        scheduledAutoBackupJob?.cancel()
+        scheduledAutoBackupJob = autoScope.launch {
+            delay(4000L)
+            val prefs = settingsStore.preferences.first()
+            if (!prefs.autoMetadataBackupEnabled) return@launch
+            if (gateway.authState.value !is TelegramAuthState.Connected) return@launch
+            backupToSavedMessages().onSuccess {
+                settingsStore.setLastAutoMetadataBackupAt(System.currentTimeMillis())
+            }
+        }
     }
 
     suspend fun buildBackupJson(): String {
@@ -41,7 +67,8 @@ class MetadataBackupManager(
                 folderName = it.folderName,
                 parentFolderId = it.parentFolderId,
                 colorKey = it.colorKey,
-                createdAt = it.createdAt
+                createdAt = it.createdAt,
+                isVault = it.isVault
             )
         }
         val overrides = fileDao.getAllSnapshot().map {
@@ -80,6 +107,7 @@ class MetadataBackupManager(
             caption = "#NexoCloudBackup v1"
         ).map {
             runCatching { tempFile.delete() }
+            settingsStore.setLastAutoMetadataBackupAt(System.currentTimeMillis())
             activityDao.insert(
                 ActivityEntity(
                     activityId = UUID.randomUUID().toString(),
@@ -133,7 +161,8 @@ class MetadataBackupManager(
                     folderName = it.folderName,
                     parentFolderId = it.parentFolderId,
                     colorKey = it.colorKey,
-                    createdAt = it.createdAt
+                    createdAt = it.createdAt,
+                    isVault = it.isVault
                 )
             }
             if (folders.isNotEmpty()) {

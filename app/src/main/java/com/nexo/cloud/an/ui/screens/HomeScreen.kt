@@ -35,9 +35,11 @@ import com.nexo.cloud.an.R
 import com.nexo.cloud.an.core.data.local.ActivityEntity
 import com.nexo.cloud.an.core.data.local.FileEntity
 import com.nexo.cloud.an.core.data.preferences.AppPreferences
+import com.nexo.cloud.an.core.model.AppUpdateInfo
 import com.nexo.cloud.an.core.model.MediaCategory
 import com.nexo.cloud.an.core.model.StoragePeer
 import com.nexo.cloud.an.core.model.TelegramAuthState
+import com.nexo.cloud.an.core.util.DeviceStorageStats
 import com.nexo.cloud.an.ui.components.FeatureDiscoveryBanner
 import com.nexo.cloud.an.ui.components.FileThumbnailBox
 import com.nexo.cloud.an.ui.components.PeerPickerBottomSheet
@@ -53,6 +55,8 @@ fun HomeScreen(
     availablePeers: List<StoragePeer>,
     totalBytes: Long,
     totalCount: Int,
+    deviceStorage: DeviceStorageStats,
+    availableUpdate: AppUpdateInfo?,
     recentFiles: List<FileEntity>,
     recentActivities: List<ActivityEntity>,
     showDiscoveryBanner: Boolean,
@@ -62,7 +66,10 @@ fun HomeScreen(
     onOpenSearchInFiles: () -> Unit,
     onOpenCategoryInFiles: (MediaCategory?) -> Unit,
     onOpenFilePreview: (String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenUpdateDialog: () -> Unit,
+    onDismissUpdateBanner: () -> Unit,
+    onEnsureThumbnail: (FileEntity) -> Unit = {}
 ) {
     var showPeerSheet by remember { mutableStateOf(false) }
 
@@ -206,11 +213,66 @@ fun HomeScreen(
             }
         }
 
+        if (availableUpdate != null && (availableUpdate.isUpdateAvailable || availableUpdate.isBelowMinimumSupported)) {
+            item {
+                Surface(
+                    onClick = onOpenUpdateDialog,
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_update_banner")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.SystemUpdate,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.update_available_title, availableUpdate.latestVersionName),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "${availableUpdate.channel.uppercase()} • ${stringResource(R.string.update_tap_to_view)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                            )
+                        }
+                        IconButton(onClick = onDismissUpdateBanner) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.cancel),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             StorageSummaryCard(
-                usedBytes = totalBytes,
-                limitBytes = preferences.quotaDisplayLimitBytes,
-                totalFiles = totalCount
+                cloudUsedBytes = totalBytes,
+                totalFiles = totalCount,
+                maxUploadLimitBytes = preferences.maxUploadFileSizeBytes,
+                deviceStorage = deviceStorage
             )
         }
 
@@ -322,6 +384,7 @@ fun HomeScreen(
                                     ) {
                                         FileThumbnailBox(
                                             file = file,
+                                            onRequestThumbnail = onEnsureThumbnail,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .aspectRatio(1.1f)
@@ -423,13 +486,13 @@ fun HomeScreen(
 
 @Composable
 private fun StorageSummaryCard(
-    usedBytes: Long,
-    limitBytes: Long,
-    totalFiles: Int
+    cloudUsedBytes: Long,
+    totalFiles: Int,
+    maxUploadLimitBytes: Long,
+    deviceStorage: DeviceStorageStats
 ) {
-    val safeLimit = limitBytes.coerceAtLeast(1L)
-    val ratio = (usedBytes.toFloat() / safeLimit.toFloat()).coerceIn(0f, 1f)
-    val percent = (ratio * 100f).roundToInt()
+    val deviceRatio = deviceStorage.usageRatio
+    val devicePercent = (deviceRatio * 100f).roundToInt()
 
     Box(
         modifier = Modifier
@@ -457,48 +520,106 @@ private fun StorageSummaryCard(
             )
         }
         Column(modifier = Modifier.padding(18.dp)) {
-            Text(
-                text = stringResource(R.string.storage_used_label),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(4.dp))
+            // 1. Cloud Storage Used (Unlimited Telegram Cloud)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    verticalAlignment = Alignment.Bottom,
+                Text(
+                    text = stringResource(R.string.storage_cloud_used_label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = Formatters.formatBytes(usedBytes),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "/ ${Formatters.formatBytes(safeLimit)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                )
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.primary
                 ) {
                     Text(
-                        text = "$percent%",
+                        text = stringResource(R.string.storage_cloud_unlimited),
                         color = Color.White,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = Formatters.formatBytes(cloudUsedBytes),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.CloudDone,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "${stringResource(R.string.storage_total_files, totalFiles)} • ${
+                        stringResource(
+                            R.string.storage_per_file_cap,
+                            Formatters.formatBytes(maxUploadLimitBytes)
+                        )
+                    }",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 2. Device Storage (Used / Total)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.PhoneAndroid,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.storage_device_label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "$devicePercent%",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = Formatters.formatBytes(deviceStorage.usedBytes),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "/ ${Formatters.formatBytes(deviceStorage.totalBytes)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             LinearProgressIndicator(
-                progress = { ratio.coerceAtLeast(0.02f) },
+                progress = { deviceRatio.coerceAtLeast(0.02f) },
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                 modifier = Modifier
@@ -506,21 +627,6 @@ private fun StorageSummaryCard(
                     .height(8.dp)
                     .clip(CircleShape)
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Outlined.CloudDone,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.storage_total_files, totalFiles),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
     }
 }
