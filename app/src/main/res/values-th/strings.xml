@@ -228,4 +228,17 @@
     <string name="delete_source_blocked_photopicker">อัปโหลด %1$s แล้ว ตัวเลือกรูปภาพ Android อ่านได้อย่างเดียว — ใช้ \"ไฟล์/เอกสารใดก็ได้\" เพื่อลบต้นฉบับ</string>
     <string name="upload_photopicker_delete_hint">รายการจากตัวเลือกรูปภาพ Android อ่านได้อย่างเดียว ไม่สามารถลบต้นฉบับได้ เลือกใหม่ผ่านไฟล์ระบบเพื่อลบต้นฉบับ</string>
     <string name="upload_repick_system_files">เลือกใหม่ผ่านไฟล์ระบบ</string>
+
+    <string name="home_quick_upload">อัปโหลดด่วน</string>
+    <string name="home_sync_library">ซิงค์ Cloud</string>
+    <string name="files_filter_sort">ตัวกรองและการเรียงลำดับ</string>
+    <string name="files_reset_filters">รีเซ็ต</string>
+    <string name="files_apply_filters">ใช้งาน</string>
+    <string name="files_filter_smart">มุมมองด่วน</string>
+    <string name="files_filter_type">ประเภทไฟล์</string>
+    <string name="files_filter_sort_by">เรียงตาม</string>
+    <string name="files_filter_tags">แท็ก</string>
+    <string name="settings_bg_health_title">ความพร้อมทำงานเบื้องหลัง</string>
+    <string name="settings_bg_health_ok">การแจ้งเตือนและแบตเตอรี่ไม่จำกัดพร้อมใช้งาน</string>
+    <string name="settings_bg_health_needs_fix">แตะเพื่ออนุญาตการทำงานเบื้องหลัง</string>
 </resources>

@@ -266,4 +266,18 @@
     <string name="delete_source_blocked_photopicker">Uploaded %1$s. Android Photo Picker is read-only — use \"Any File / Document\" picker to delete originals.</string>
     <string name="upload_photopicker_delete_hint">Android Photo Picker items are read-only and cannot be deleted automatically. Re-select via System Files to allow deleting originals.</string>
     <string name="upload_repick_system_files">Re-select via System Files</string>
+
+    <!-- Bento Cloud Redesign -->
+    <string name="home_quick_upload">Quick Upload</string>
+    <string name="home_sync_library">Sync Library</string>
+    <string name="files_filter_sort">Filters &amp; Sort</string>
+    <string name="files_reset_filters">Reset</string>
+    <string name="files_apply_filters">Apply</string>
+    <string name="files_filter_smart">Quick Views</string>
+    <string name="files_filter_type">File Type</string>
+    <string name="files_filter_sort_by">Sort By</string>
+    <string name="files_filter_tags">Tags</string>
+    <string name="settings_bg_health_title">Background Readiness</string>
+    <string name="settings_bg_health_ok">Notifications &amp; unrestricted battery ready</string>
+    <string name="settings_bg_health_needs_fix">Tap to allow background notifications &amp; battery</string>
 </resources>

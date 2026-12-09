@@ -1,13 +1,15 @@
 package com.nexo.cloud.an.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,8 +44,12 @@ import com.nexo.cloud.an.core.model.TelegramAuthState
 import com.nexo.cloud.an.core.util.DeviceStorageStats
 import com.nexo.cloud.an.ui.components.FeatureDiscoveryBanner
 import com.nexo.cloud.an.ui.components.FileThumbnailBox
+import com.nexo.cloud.an.ui.components.NexoBentoCard
 import com.nexo.cloud.an.ui.components.PeerPickerBottomSheet
 import com.nexo.cloud.an.ui.components.PeerSwitcherPill
+import com.nexo.cloud.an.ui.components.categoryAccentColor
+import com.nexo.cloud.an.ui.components.categoryContainerColor
+import com.nexo.cloud.an.ui.theme.MonoFontFamily
 import com.nexo.cloud.an.ui.theme.NexoColors
 import com.nexo.cloud.an.ui.util.Formatters
 import kotlin.math.roundToInt
@@ -53,6 +59,7 @@ fun HomeScreen(
     preferences: AppPreferences,
     authState: TelegramAuthState,
     availablePeers: List<StoragePeer>,
+    allFiles: List<FileEntity> = emptyList(),
     totalBytes: Long,
     totalCount: Int,
     deviceStorage: DeviceStorageStats,
@@ -73,87 +80,89 @@ fun HomeScreen(
     isRefreshingPeers: Boolean = false,
     isCreatingChannel: Boolean = false,
     onRefreshPeers: () -> Unit = {},
-    onCreatePrivateChannel: (String) -> Unit = {}
+    onCreatePrivateChannel: (String) -> Unit = {},
+    onQuickUploadClick: () -> Unit = {}
 ) {
     var showPeerSheet by remember { mutableStateOf(false) }
+    val isConnected = authState is TelegramAuthState.Connected
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = 12.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+            bottom = 28.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
+        // Editorial Bento Header
         item {
-            Column {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.home_greeting),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    PeerSwitcherPill(
+                        peerTitle = preferences.activePeerTitle,
+                        peerType = preferences.activePeerType,
+                        onClick = { showPeerSheet = true }
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Surface(
+                    onClick = onOpenSearchInFiles,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("home_search_button")
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Cloud,
-                            contentDescription = stringResource(R.string.app_name),
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.home_greeting),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = stringResource(R.string.home_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(
-                        onClick = onOpenSearchInFiles,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface)
-                            .testTag("home_search_button")
-                    ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Outlined.Search,
                             contentDescription = stringResource(R.string.search_library_hint),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                            .clickable(onClick = onOpenSettings)
-                            .testTag("home_avatar_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Person,
-                            contentDescription = stringResource(R.string.nav_settings),
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                PeerSwitcherPill(
-                    peerTitle = preferences.activePeerTitle,
-                    peerType = preferences.activePeerType,
-                    onClick = { showPeerSheet = true }
-                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), CircleShape)
+                        .clickable(onClick = onOpenSettings)
+                        .testTag("home_avatar_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Person,
+                        contentDescription = stringResource(R.string.nav_settings),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(2.dp)
+                            .size(11.dp)
+                            .clip(CircleShape)
+                            .background(if (isConnected) NexoColors.SuccessGreen else NexoColors.WarningAmber)
+                            .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
+                    )
+                }
             }
         }
 
@@ -167,13 +176,11 @@ fun HomeScreen(
             }
         }
 
-        if (authState !is TelegramAuthState.Connected) {
+        if (!isConnected) {
             item {
-                Surface(
+                NexoBentoCard(
                     onClick = onOpenSettings,
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
+                    borderColor = NexoColors.WarningAmber.copy(alpha = 0.35f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("home_connect_telegram_card")
@@ -185,7 +192,7 @@ fun HomeScreen(
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
@@ -199,7 +206,7 @@ fun HomeScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.connect_telegram_banner_title),
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleSmall
                             )
                             Text(
                                 text = stringResource(R.string.connect_telegram_banner_desc),
@@ -210,7 +217,8 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
                             contentDescription = stringResource(R.string.open_settings),
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -223,17 +231,18 @@ fun HomeScreen(
                     onClick = onOpenUpdateDialog,
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("home_update_banner")
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(38.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(MaterialTheme.colorScheme.primary),
                             contentAlignment = Alignment.Center
@@ -250,7 +259,6 @@ fun HomeScreen(
                             Text(
                                 text = stringResource(R.string.update_available_title, availableUpdate.latestVersionName),
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
@@ -263,7 +271,8 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Close,
                                 contentDescription = stringResource(R.string.cancel),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -271,8 +280,9 @@ fun HomeScreen(
             }
         }
 
+        // Hero Bento Storage Card
         item {
-            StorageSummaryCard(
+            HeroStorageBentoCard(
                 cloudUsedBytes = totalBytes,
                 totalFiles = totalCount,
                 maxUploadLimitBytes = preferences.maxUploadFileSizeBytes,
@@ -280,6 +290,94 @@ fun HomeScreen(
             )
         }
 
+        // Bento Quick Actions Row
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                NexoBentoCard(
+                    onClick = onQuickUploadClick,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_quick_upload_card")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CloudUpload,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.home_quick_upload),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                NexoBentoCard(
+                    onClick = { onOpenCategoryInFiles(null) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_browse_library_card")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.FolderOpen,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.nav_files),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = stringResource(R.string.folder_item_count, totalCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Quick Access Categories Carousel
         item {
             Column {
                 SectionHeader(
@@ -287,52 +385,44 @@ fun HomeScreen(
                     actionText = stringResource(R.string.see_all),
                     onAction = { onOpenCategoryInFiles(null) }
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Spacer(modifier = Modifier.height(10.dp))
+                val categories = remember {
+                    listOf(
+                        MediaCategory.PHOTO to R.string.cat_photos,
+                        MediaCategory.VIDEO to R.string.cat_videos,
+                        MediaCategory.DOCUMENT to R.string.cat_documents,
+                        MediaCategory.AUDIO to R.string.cat_audio,
+                        MediaCategory.ARCHIVE to R.string.cat_archives
+                    )
+                }
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    QuickCategoryTile(
-                        label = stringResource(R.string.cat_photos),
-                        icon = Icons.Outlined.Image,
-                        bg = NexoColors.PastelPhoto,
-                        tint = Color(0xFF2689D8),
-                        onClick = { onOpenCategoryInFiles(MediaCategory.PHOTO) }
-                    )
-                    QuickCategoryTile(
-                        label = stringResource(R.string.cat_videos),
-                        icon = Icons.Outlined.PlayCircle,
-                        bg = NexoColors.PastelVideo,
-                        tint = Color(0xFF7B5CE6),
-                        onClick = { onOpenCategoryInFiles(MediaCategory.VIDEO) }
-                    )
-                    QuickCategoryTile(
-                        label = stringResource(R.string.cat_documents),
-                        icon = Icons.Outlined.Description,
-                        bg = NexoColors.PastelDoc,
-                        tint = Color(0xFFE68A2E),
-                        onClick = { onOpenCategoryInFiles(MediaCategory.DOCUMENT) }
-                    )
-                    QuickCategoryTile(
-                        label = stringResource(R.string.cat_audio),
-                        icon = Icons.Outlined.MusicNote,
-                        bg = NexoColors.PastelAudio,
-                        tint = Color(0xFF27AE60),
-                        onClick = { onOpenCategoryInFiles(MediaCategory.AUDIO) }
-                    )
-                    QuickCategoryTile(
-                        label = stringResource(R.string.cat_archives),
-                        icon = Icons.Outlined.FolderZip,
-                        bg = NexoColors.PastelArchive,
-                        tint = Color(0xFF5D6B82),
-                        onClick = { onOpenCategoryInFiles(MediaCategory.ARCHIVE) }
-                    )
+                    items(categories) { (category, titleRes) ->
+                        val count = remember(allFiles, category) {
+                            allFiles.count { it.category == category }
+                        }
+                        CategoryBentoTile(
+                            label = stringResource(titleRes),
+                            count = count,
+                            icon = when (category) {
+                                MediaCategory.PHOTO -> Icons.Outlined.Image
+                                MediaCategory.VIDEO -> Icons.Outlined.PlayCircle
+                                MediaCategory.DOCUMENT -> Icons.Outlined.Description
+                                MediaCategory.AUDIO -> Icons.Outlined.MusicNote
+                                else -> Icons.Outlined.FolderZip
+                            },
+                            bg = categoryContainerColor(category),
+                            tint = categoryAccentColor(category),
+                            onClick = { onOpenCategoryInFiles(category) }
+                        )
+                    }
                 }
             }
         }
 
+        // Recent Files Horizontal Carousel
         item {
             Column {
                 SectionHeader(
@@ -340,30 +430,29 @@ fun HomeScreen(
                     actionText = stringResource(R.string.see_all),
                     onAction = { onOpenCategoryInFiles(null) }
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 if (recentFiles.isEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    NexoBentoCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(20.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp)
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.img_empty_library),
+                                painter = painterResource(id = R.drawable.img_empty_library_1796825482098),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(110.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .size(118.dp)
+                                    .clip(RoundedCornerShape(22.dp))
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = stringResource(R.string.empty_library_title),
                                 style = MaterialTheme.typography.titleMedium
                             )
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = stringResource(R.string.empty_library_desc),
                                 style = MaterialTheme.typography.bodySmall,
@@ -372,44 +461,42 @@ fun HomeScreen(
                         }
                     }
                 } else {
-                    val rows = recentFiles.take(6).chunked(3)
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        rows.forEach { rowItems ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(recentFiles.take(10), key = { it.clientFileId }) { file ->
+                            NexoBentoCard(
+                                onClick = { onOpenFilePreview(file.clientFileId) },
+                                cornerRadius = 18.dp,
+                                modifier = Modifier.width(136.dp)
                             ) {
-                                rowItems.forEach { file ->
-                                    Column(
+                                Column(modifier = Modifier.padding(8.dp)) {
+                                    FileThumbnailBox(
+                                        file = file,
+                                        cornerRadius = 14.dp,
+                                        onRequestThumbnail = onEnsureThumbnail,
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .clickable { onOpenFilePreview(file.clientFileId) }
-                                    ) {
-                                        FileThumbnailBox(
-                                            file = file,
-                                            onRequestThumbnail = onEnsureThumbnail,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .aspectRatio(1.1f)
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = file.fileName,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = Formatters.formatRelativeTime(file.uploadedAt),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                repeat(3 - rowItems.size) {
-                                    Spacer(modifier = Modifier.weight(1f))
+                                            .fillMaxWidth()
+                                            .height(112.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = file.fileName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 2.dp)
+                                    )
+                                    Text(
+                                        text = "${Formatters.formatBytes(file.fileSize)} • ${Formatters.formatRelativeTime(file.uploadedAt)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                                    )
                                 }
                             }
                         }
@@ -418,6 +505,7 @@ fun HomeScreen(
             }
         }
 
+        // Recent Activity Bento Card
         if (recentActivities.isNotEmpty()) {
             item {
                 Column {
@@ -426,63 +514,67 @@ fun HomeScreen(
                         style = MaterialTheme.typography.titleLarge
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    recentActivities.take(5).forEachIndexed { idx, act ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 10.dp)
-                        ) {
-                            Box(
+                    NexoBentoCard(modifier = Modifier.fillMaxWidth()) {
+                        val list = recentActivities.take(4)
+                        list.forEachIndexed { idx, act ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
                             ) {
-                                Icon(
-                                    imageVector = when (act.type) {
-                                        "UPLOAD" -> Icons.Outlined.CloudUpload
-                                        "DOWNLOAD" -> Icons.Outlined.CloudDownload
-                                        "BACKUP" -> Icons.Outlined.Backup
-                                        else -> Icons.Outlined.Sync
-                                    },
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = when (act.type) {
+                                            "UPLOAD" -> Icons.Outlined.CloudUpload
+                                            "DOWNLOAD" -> Icons.Outlined.CloudDownload
+                                            "BACKUP" -> Icons.Outlined.Backup
+                                            else -> Icons.Outlined.Sync
+                                        },
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = act.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = Formatters.formatRelativeTime(act.timestamp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = act.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = Formatters.formatRelativeTime(act.timestamp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (idx < recentActivities.take(5).lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            if (idx < list.lastIndex) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-
-        item { Spacer(modifier = Modifier.height(12.dp)) }
     }
 
     if (showPeerSheet) {
         PeerPickerBottomSheet(
             peers = availablePeers,
             activePeerId = preferences.activePeerId,
-            isConnected = authState is TelegramAuthState.Connected,
+            isConnected = isConnected,
             isRefreshing = isRefreshingPeers,
             isCreatingChannel = isCreatingChannel,
             onRefreshPeers = onRefreshPeers,
@@ -494,7 +586,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun StorageSummaryCard(
+private fun HeroStorageBentoCard(
     cloudUsedBytes: Long,
     totalFiles: Int,
     maxUploadLimitBytes: Long,
@@ -506,43 +598,51 @@ private fun StorageSummaryCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        MaterialTheme.colorScheme.surface,
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                        Color(0xFF1A6DFF),
+                        Color(0xFF1447B8),
+                        Color(0xFF0E348C)
                     )
                 )
             )
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
             drawCircle(
-                color = Color(0xFF2689D8).copy(alpha = 0.08f),
-                radius = size.height * 0.52f,
-                center = Offset(size.width * 0.86f, size.height * 0.42f)
+                color = Color.White.copy(alpha = 0.08f),
+                radius = size.height * 0.6f,
+                center = Offset(size.width * 0.92f, size.height * 0.15f)
             )
             drawCircle(
-                color = Color(0xFF2689D8).copy(alpha = 0.06f),
-                radius = size.height * 0.36f,
-                center = Offset(size.width * 0.72f, size.height * 0.56f)
+                color = Color(0xFF38BDF8).copy(alpha = 0.15f),
+                radius = size.height * 0.42f,
+                center = Offset(size.width * 0.78f, size.height * 0.48f)
             )
         }
         Column(modifier = Modifier.padding(18.dp)) {
-            // 1. Cloud Storage Used (Unlimited Telegram Cloud)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
+                Icon(
+                    imageVector = Icons.Outlined.CloudDone,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.storage_cloud_used_label),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.weight(1f)
                 )
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primary
+                    color = Color.White.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f))
                 ) {
                     Text(
                         text = stringResource(R.string.storage_cloud_unlimited),
@@ -553,89 +653,89 @@ private fun StorageSummaryCard(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(4.dp))
+
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = Formatters.formatBytes(cloudUsedBytes),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.headlineLarge,
+                color = Color.White
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Outlined.CloudDone,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "${stringResource(R.string.storage_total_files, totalFiles)} • ${
-                        stringResource(
-                            R.string.storage_per_file_cap,
-                            Formatters.formatBytes(maxUploadLimitBytes)
+            Text(
+                text = "${stringResource(R.string.storage_total_files, totalFiles)} • ${
+                    stringResource(
+                        R.string.storage_per_file_cap,
+                        Formatters.formatBytes(maxUploadLimitBytes)
+                    )
+                }",
+                fontFamily = MonoFontFamily,
+                fontSize = 11.sp,
+                color = Color.White.copy(alpha = 0.8f)
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Frosted Inner Bento Strip for Device Storage
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color.White.copy(alpha = 0.13f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.PhoneAndroid,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(15.dp)
                         )
-                    }",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.storage_device_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "$devicePercent%",
+                            fontFamily = MonoFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "${Formatters.formatBytes(deviceStorage.usedBytes)} / ${Formatters.formatBytes(deviceStorage.totalBytes)}",
+                            fontFamily = MonoFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { deviceRatio.coerceAtLeast(0.02f) },
+                        color = Color.White,
+                        trackColor = Color.White.copy(alpha = 0.24f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape)
+                    )
+                }
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 2. Device Storage (Used / Total)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.PhoneAndroid,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.storage_device_label),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = "$devicePercent%",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = Formatters.formatBytes(deviceStorage.usedBytes),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "/ ${Formatters.formatBytes(deviceStorage.totalBytes)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            LinearProgressIndicator(
-                progress = { deviceRatio.coerceAtLeast(0.02f) },
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(CircleShape)
-            )
         }
     }
 }
@@ -655,9 +755,12 @@ private fun SectionHeader(
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f)
         )
-        TextButton(onClick = onAction) {
-            Text(actionText, fontSize = 13.sp)
-            Spacer(modifier = Modifier.width(2.dp))
+        TextButton(
+            onClick = onAction,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+            Text(actionText, style = MaterialTheme.typography.labelMedium)
+            Spacer(modifier = Modifier.width(3.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
                 contentDescription = null,
@@ -668,41 +771,49 @@ private fun SectionHeader(
 }
 
 @Composable
-private fun QuickCategoryTile(
+private fun CategoryBentoTile(
     label: String,
+    count: Int,
     icon: ImageVector,
     bg: Color,
     tint: Color,
     onClick: () -> Unit
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(68.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp)
+    NexoBentoCard(
+        onClick = onClick,
+        cornerRadius = 18.dp,
+        modifier = Modifier.width(96.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(bg),
-            contentAlignment = Alignment.Center
+        Column(
+            modifier = Modifier.padding(10.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(26.dp)
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(bg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = tint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = count.toString(),
+                fontFamily = MonoFontFamily,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }

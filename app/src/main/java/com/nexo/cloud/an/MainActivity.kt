@@ -5,10 +5,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
@@ -16,8 +21,10 @@ import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -32,12 +39,14 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.toRoute
 import com.nexo.cloud.an.core.model.TelegramAuthState
+import com.nexo.cloud.an.core.model.TransferStatus
 import com.nexo.cloud.an.core.security.BiometricHelper
 import com.nexo.cloud.an.core.transfer.TransferUserNotice
 import com.nexo.cloud.an.core.util.BackgroundPermissionHelper
@@ -222,64 +231,148 @@ class MainActivity : AppCompatActivity() {
                     val backStackEntry by navController.currentBackStackEntryAsState()
                     val currentRoute = backStackEntry?.destination?.route.orEmpty()
                     val isPreviewScreen = currentRoute.contains("Preview")
+                    val activeTransferCount = remember(transfers) {
+                        transfers.count {
+                            it.status in listOf(
+                                TransferStatus.QUEUED,
+                                TransferStatus.RUNNING,
+                                TransferStatus.PAUSED
+                            )
+                        }
+                    }
+
+                    val quickUploadPickerLauncher = rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.PickMultipleVisualMedia()
+                    ) { uris ->
+                        if (uris.isNotEmpty()) {
+                            vm.prepareUploadUris(uris)
+                            navController.navigate(NexoRoute.Files) {
+                                popUpTo(NexoRoute.Home) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
 
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
                         bottomBar = {
                             if (!isPreviewScreen) {
-                                NavigationBar(
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    tonalElevation = 0.dp
-                                ) {
-                                    NavigationBarItem(
-                                        selected = currentRoute.endsWith("Home"),
-                                        onClick = {
-                                            navController.navigate(NexoRoute.Home) {
-                                                popUpTo(NexoRoute.Home) { inclusive = false }
-                                                launchSingleTop = true
-                                            }
-                                        },
-                                        icon = { Icon(Icons.Outlined.Home, contentDescription = null) },
-                                        label = { Text(stringResource(R.string.nav_home)) },
-                                        modifier = Modifier.testTag("nav_home_tab")
+                                Column {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
                                     )
-                                    NavigationBarItem(
-                                        selected = currentRoute.endsWith("Files"),
-                                        onClick = {
-                                            navController.navigate(NexoRoute.Files) {
-                                                popUpTo(NexoRoute.Home) { inclusive = false }
-                                                launchSingleTop = true
-                                            }
-                                        },
-                                        icon = { Icon(Icons.Outlined.Folder, contentDescription = null) },
-                                        label = { Text(stringResource(R.string.nav_files)) },
-                                        modifier = Modifier.testTag("nav_files_tab")
-                                    )
-                                    NavigationBarItem(
-                                        selected = currentRoute.endsWith("Transfers"),
-                                        onClick = {
-                                            navController.navigate(NexoRoute.Transfers) {
-                                                popUpTo(NexoRoute.Home) { inclusive = false }
-                                                launchSingleTop = true
-                                            }
-                                        },
-                                        icon = { Icon(Icons.Outlined.SwapVert, contentDescription = null) },
-                                        label = { Text(stringResource(R.string.nav_transfers)) },
-                                        modifier = Modifier.testTag("nav_transfers_tab")
-                                    )
-                                    NavigationBarItem(
-                                        selected = currentRoute.endsWith("Settings"),
-                                        onClick = {
-                                            navController.navigate(NexoRoute.Settings) {
-                                                popUpTo(NexoRoute.Home) { inclusive = false }
-                                                launchSingleTop = true
-                                            }
-                                        },
-                                        icon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
-                                        label = { Text(stringResource(R.string.nav_settings)) },
-                                        modifier = Modifier.testTag("nav_settings_tab")
-                                    )
+                                    NavigationBar(
+                                        containerColor = MaterialTheme.colorScheme.surface,
+                                        tonalElevation = 0.dp
+                                    ) {
+                                        val isHome = currentRoute.endsWith("Home")
+                                        val isFiles = currentRoute.endsWith("Files")
+                                        val isTransfers = currentRoute.endsWith("Transfers")
+                                        val isSettings = currentRoute.endsWith("Settings")
+
+                                        NavigationBarItem(
+                                            selected = isHome,
+                                            onClick = {
+                                                navController.navigate(NexoRoute.Home) {
+                                                    popUpTo(NexoRoute.Home) { inclusive = false }
+                                                    launchSingleTop = true
+                                                }
+                                            },
+                                            icon = {
+                                                Icon(
+                                                    if (isHome) Icons.Filled.Home else Icons.Outlined.Home,
+                                                    contentDescription = null
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(R.string.nav_home),
+                                                    fontWeight = if (isHome) FontWeight.SemiBold else FontWeight.Medium
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("nav_home_tab")
+                                        )
+                                        NavigationBarItem(
+                                            selected = isFiles,
+                                            onClick = {
+                                                navController.navigate(NexoRoute.Files) {
+                                                    popUpTo(NexoRoute.Home) { inclusive = false }
+                                                    launchSingleTop = true
+                                                }
+                                            },
+                                            icon = {
+                                                Icon(
+                                                    if (isFiles) Icons.Filled.Folder else Icons.Outlined.Folder,
+                                                    contentDescription = null
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(R.string.nav_files),
+                                                    fontWeight = if (isFiles) FontWeight.SemiBold else FontWeight.Medium
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("nav_files_tab")
+                                        )
+                                        NavigationBarItem(
+                                            selected = isTransfers,
+                                            onClick = {
+                                                navController.navigate(NexoRoute.Transfers) {
+                                                    popUpTo(NexoRoute.Home) { inclusive = false }
+                                                    launchSingleTop = true
+                                                }
+                                            },
+                                            icon = {
+                                                BadgedBox(
+                                                    badge = {
+                                                        if (activeTransferCount > 0) {
+                                                            Badge(
+                                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                                contentColor = Color.White
+                                                            ) {
+                                                                Text(activeTransferCount.toString())
+                                                            }
+                                                        }
+                                                    }
+                                                ) {
+                                                    Icon(
+                                                        if (isTransfers) Icons.Filled.SwapVert else Icons.Outlined.SwapVert,
+                                                        contentDescription = null
+                                                    )
+                                                }
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(R.string.nav_transfers),
+                                                    fontWeight = if (isTransfers) FontWeight.SemiBold else FontWeight.Medium
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("nav_transfers_tab")
+                                        )
+                                        NavigationBarItem(
+                                            selected = isSettings,
+                                            onClick = {
+                                                navController.navigate(NexoRoute.Settings) {
+                                                    popUpTo(NexoRoute.Home) { inclusive = false }
+                                                    launchSingleTop = true
+                                                }
+                                            },
+                                            icon = {
+                                                Icon(
+                                                    if (isSettings) Icons.Filled.Settings else Icons.Outlined.Settings,
+                                                    contentDescription = null
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(R.string.nav_settings),
+                                                    fontWeight = if (isSettings) FontWeight.SemiBold else FontWeight.Medium
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("nav_settings_tab")
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -299,6 +392,7 @@ class MainActivity : AppCompatActivity() {
                                         preferences = preferences,
                                         authState = authState,
                                         availablePeers = availablePeers,
+                                        allFiles = allFiles,
                                         totalBytes = totalBytes,
                                         totalCount = totalCount,
                                         deviceStorage = deviceStorage,
@@ -334,7 +428,12 @@ class MainActivity : AppCompatActivity() {
                                         isRefreshingPeers = isRefreshingPeers,
                                         isCreatingChannel = isCreatingChannel,
                                         onRefreshPeers = { vm.refreshPeers() },
-                                        onCreatePrivateChannel = { title -> vm.createPrivateChannel(title) }
+                                        onCreatePrivateChannel = { title -> vm.createPrivateChannel(title) },
+                                        onQuickUploadClick = {
+                                            quickUploadPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                                            )
+                                        }
                                     )
                                 }
                                 composable<NexoRoute.Files> {

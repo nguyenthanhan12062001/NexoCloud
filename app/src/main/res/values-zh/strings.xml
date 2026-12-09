@@ -228,4 +228,17 @@
     <string name="delete_source_blocked_photopicker">已上传 %1$s。Android 照片选择器为只读 — 请使用“任意文件/文档”选择以删除原文件。</string>
     <string name="upload_photopicker_delete_hint">Android 照片选择器仅提供只读访问权限，无法自动删除原文件。请通过系统文件重新选择以允许删除。</string>
     <string name="upload_repick_system_files">通过系统文件重新选择</string>
+
+    <string name="home_quick_upload">快速上传</string>
+    <string name="home_sync_library">同步云盘</string>
+    <string name="files_filter_sort">筛选与排序</string>
+    <string name="files_reset_filters">重置</string>
+    <string name="files_apply_filters">应用</string>
+    <string name="files_filter_smart">快捷视图</string>
+    <string name="files_filter_type">文件类型</string>
+    <string name="files_filter_sort_by">排序方式</string>
+    <string name="files_filter_tags">标签</string>
+    <string name="settings_bg_health_title">后台运行就绪状态</string>
+    <string name="settings_bg_health_ok">通知与无限制电池权限已就绪</string>
+    <string name="settings_bg_health_needs_fix">点击授权后台通知与电池权限</string>
 </resources>

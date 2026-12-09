@@ -4,6 +4,10 @@ Generated automatically from `version.json` and Git release history. Stable and 
 
 ## Stable Releases
 
+### v1.3.0 (code 5) — 2026-12-09
+- Channel: `stable` | Tag: `v1.3.0`
+- Bento Cloud Modern UI overhaul (Home Bento Dashboard, unified Files Filter & Sort sheet, Segmented Transfers Hub with live NavigationBar badge, Settings Readiness Hub, custom 3D glassmorphic art, variable fonts) and MediaStore OS delete permission handling.
+
 ### v1.2.0 (code 4) — 2026-12-09
 - Channel: `stable` | Tag: `v1.2.0`
 - Creator-only Private Channel Storage (Main & Archive scan + 1-tap channel creation & refresh), runtime Background Execution & Notification permissions (dataSync foreground support + battery settings), and upload thumbnail generation.

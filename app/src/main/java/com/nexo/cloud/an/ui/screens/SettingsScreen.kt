@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -28,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.Lifecycle
@@ -45,9 +48,11 @@ import com.nexo.cloud.an.core.update.AppUpdateChecker
 import com.nexo.cloud.an.core.util.BackgroundPermissionHelper
 import com.nexo.cloud.an.ui.components.AboutAppDialog
 import com.nexo.cloud.an.ui.components.FeatureDiscoveryBanner
+import com.nexo.cloud.an.ui.components.NexoBentoCard
 import com.nexo.cloud.an.ui.components.PeerPickerBottomSheet
 import com.nexo.cloud.an.ui.components.SetAppPinDialog
 import com.nexo.cloud.an.ui.components.TelegramAuthSheet
+import com.nexo.cloud.an.ui.components.isNexoDarkSurface
 import com.nexo.cloud.an.ui.theme.NexoColors
 import com.nexo.cloud.an.ui.util.Formatters
 
@@ -178,12 +183,20 @@ fun SettingsScreen(
         )
     }
 
+    val isConnected = authState is TelegramAuthState.Connected
+    val bgHealthy = hasNotifPerm && hasUnrestrictedBattery
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = 12.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+            bottom = 28.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             Text(
@@ -202,50 +215,142 @@ fun SettingsScreen(
             }
         }
 
-        // Telegram Account Card
+        // 1. Hero Telegram Account Card
         item {
-            Surface(
-                onClick = { showAuthSheet = true },
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        if (isConnected) {
+                            Brush.linearGradient(
+                                listOf(Color(0xFF1A6DFF), Color(0xFF1348B5))
+                            )
+                        } else {
+                            Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.surface,
+                                    MaterialTheme.colorScheme.surface
+                                )
+                            )
+                        }
+                    )
+                    .clickable { showAuthSheet = true }
                     .testTag("settings_telegram_account_card")
+            ) {
+                Surface(
+                    color = Color.Transparent,
+                    border = if (!isConnected) {
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    } else null,
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isConnected) Color.White.copy(alpha = 0.2f)
+                                        else MaterialTheme.colorScheme.primaryContainer
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.Send,
+                                    contentDescription = null,
+                                    tint = if (isConnected) Color.White else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.telegram_account_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (isConnected) Color.White else MaterialTheme.colorScheme.onSurface
+                                )
+                                val statusText = when (authState) {
+                                    is TelegramAuthState.Connected -> stringResource(
+                                        R.string.telegram_connected_status,
+                                        authState.username?.let { "@$it" } ?: authState.displayName
+                                    )
+                                    is TelegramAuthState.MissingCredentials -> stringResource(R.string.telegram_missing_keys)
+                                    else -> stringResource(R.string.telegram_disconnected_status)
+                                }
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isConnected) {
+                                        Color.White.copy(alpha = 0.85f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Outlined.ChevronRight,
+                                contentDescription = null,
+                                tint = if (isConnected) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Background Readiness Status Hub Card
+        item {
+            NexoBentoCard(
+                onClick = {
+                    if (!hasNotifPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else if (!hasUnrestrictedBattery) {
+                        BackgroundPermissionHelper.openBatteryOptimizationSettings(context)
+                    } else {
+                        BackgroundPermissionHelper.openAppNotificationSettings(context)
+                    }
+                },
+                borderColor = if (bgHealthy) {
+                    NexoColors.SuccessGreen.copy(alpha = 0.35f)
+                } else {
+                    NexoColors.WarningAmber.copy(alpha = 0.45f)
+                },
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(16.dp)
+                    modifier = Modifier.padding(14.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                (if (bgHealthy) NexoColors.SuccessGreen else NexoColors.WarningAmber)
+                                    .copy(alpha = 0.14f)
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Send,
+                            imageVector = if (bgHealthy) Icons.Outlined.VerifiedUser else Icons.Outlined.BatteryAlert,
                             contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp)
+                            tint = if (bgHealthy) NexoColors.SuccessGreen else NexoColors.WarningAmber,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(14.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.telegram_account_title),
-                            style = MaterialTheme.typography.titleMedium
+                            text = stringResource(R.string.settings_bg_health_title),
+                            style = MaterialTheme.typography.titleSmall
                         )
-                        val statusText = when (authState) {
-                            is TelegramAuthState.Connected -> stringResource(
-                                R.string.telegram_connected_status,
-                                authState.username?.let { "@$it" } ?: authState.displayName
-                            )
-                            is TelegramAuthState.MissingCredentials -> stringResource(R.string.telegram_missing_keys)
-                            else -> stringResource(R.string.telegram_disconnected_status)
-                        }
                         Text(
-                            text = statusText,
+                            text = stringResource(
+                                if (bgHealthy) R.string.settings_bg_health_ok else R.string.settings_bg_health_needs_fix
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -253,9 +358,31 @@ fun SettingsScreen(
                     Icon(
                         imageVector = Icons.Outlined.ChevronRight,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
+            }
+        }
+
+        // Storage Peer & Cloud Sync
+        item {
+            SettingsGroup(title = stringResource(R.string.storage_peer_label)) {
+                SettingsRow(
+                    icon = Icons.Outlined.BookmarkBorder,
+                    iconTint = NexoColors.TintPhoto,
+                    title = stringResource(R.string.storage_peer_label),
+                    trailingText = preferences.activePeerTitle,
+                    onClick = { showPeerSheet = true }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Sync,
+                    iconTint = NexoColors.SuccessGreen,
+                    title = stringResource(R.string.sync_now),
+                    trailingText = null,
+                    onClick = onSyncNow
+                )
             }
         }
 
@@ -276,29 +403,6 @@ fun SettingsScreen(
             }
         }
 
-        // Storage Peer & Cloud Sync
-        item {
-            SettingsGroup(title = stringResource(R.string.storage_peer_label)) {
-                SettingsRow(
-                    icon = Icons.Outlined.BookmarkBorder,
-                    iconBg = NexoColors.PastelPhoto,
-                    iconTint = NexoColors.AccentBlue,
-                    title = stringResource(R.string.storage_peer_label),
-                    trailingText = preferences.activePeerTitle,
-                    onClick = { showPeerSheet = true }
-                )
-                SettingsDivider()
-                SettingsRow(
-                    icon = Icons.Outlined.Sync,
-                    iconBg = NexoColors.PastelAudio,
-                    iconTint = NexoColors.SuccessGreen,
-                    title = stringResource(R.string.sync_now),
-                    trailingText = null,
-                    onClick = onSyncNow
-                )
-            }
-        }
-
         // Auto Photo Backup (WorkManager + SAF)
         item {
             SettingsGroup(title = stringResource(R.string.auto_backup_section)) {
@@ -315,8 +419,7 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.PhotoAlbum,
-                    iconBg = NexoColors.PastelPhoto,
-                    iconTint = NexoColors.AccentBlue,
+                    iconTint = NexoColors.TintPhoto,
                     title = stringResource(R.string.auto_backup_pick_folder),
                     trailingText = preferences.autoPhotoBackupFolderLabel.ifBlank {
                         stringResource(R.string.auto_backup_no_folder)
@@ -338,7 +441,6 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Backup,
-                    iconBg = NexoColors.PastelAudio,
                     iconTint = NexoColors.SuccessGreen,
                     title = stringResource(R.string.auto_backup_run_now),
                     trailingText = if (preferences.autoPhotoBackupLastRunAt > 0L) {
@@ -360,8 +462,7 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.CloudUpload,
-                    iconBg = NexoColors.PastelPhoto,
-                    iconTint = NexoColors.AccentBlue,
+                    iconTint = NexoColors.TintPhoto,
                     title = stringResource(R.string.backup_to_saved),
                     trailingText = if (preferences.lastAutoMetadataBackupAt > 0L) {
                         Formatters.formatRelativeTime(preferences.lastAutoMetadataBackupAt)
@@ -371,8 +472,7 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Restore,
-                    iconBg = NexoColors.PastelVideo,
-                    iconTint = Color(0xFF7B5CE6),
+                    iconTint = NexoColors.TintVideo,
                     title = stringResource(R.string.restore_from_saved),
                     trailingText = null,
                     onClick = onRestoreFromSaved
@@ -380,8 +480,7 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.FileDownload,
-                    iconBg = NexoColors.PastelDoc,
-                    iconTint = Color(0xFFE68A2E),
+                    iconTint = NexoColors.WarningAmber,
                     title = stringResource(R.string.export_json),
                     trailingText = null,
                     onClick = { exportLauncher.launch("nexocloud_metadata_backup_v1.json") }
@@ -389,8 +488,7 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.FileUpload,
-                    iconBg = NexoColors.PastelArchive,
-                    iconTint = Color(0xFF5D6B82),
+                    iconTint = NexoColors.TintArchive,
                     title = stringResource(R.string.import_json),
                     trailingText = null,
                     onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) }
@@ -414,8 +512,7 @@ fun SettingsScreen(
                     }
                     SettingsRow(
                         icon = Icons.Outlined.CloudUpload,
-                        iconBg = NexoColors.PastelArchive,
-                        iconTint = Color(0xFF5D6B82),
+                        iconTint = NexoColors.TintArchive,
                         title = stringResource(R.string.max_upload_limit_label),
                         trailingText = Formatters.formatBytes(preferences.maxUploadFileSizeBytes),
                         onClick = { showUploadLimitMenu = true }
@@ -444,8 +541,7 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.CleaningServices,
-                    iconBg = NexoColors.PastelDoc,
-                    iconTint = Color(0xFFE68A2E),
+                    iconTint = NexoColors.WarningAmber,
                     title = stringResource(R.string.clear_cache),
                     trailingText = Formatters.formatBytes(cacheSizeBytes),
                     onClick = onClearCache
@@ -453,8 +549,7 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.FolderOpen,
-                    iconBg = NexoColors.PastelPhoto,
-                    iconTint = NexoColors.AccentBlue,
+                    iconTint = NexoColors.TintPhoto,
                     title = stringResource(R.string.download_folder),
                     trailingText = preferences.downloadDirectoryLabel,
                     onClick = {}
@@ -468,8 +563,7 @@ fun SettingsScreen(
                 Box {
                     SettingsRow(
                         icon = Icons.Outlined.LightMode,
-                        iconBg = NexoColors.PastelDoc,
-                        iconTint = Color(0xFFE68A2E),
+                        iconTint = NexoColors.WarningAmber,
                         title = stringResource(R.string.theme_label),
                         trailingText = when (preferences.themeMode) {
                             ThemeMode.LIGHT -> stringResource(R.string.theme_light)
@@ -497,8 +591,7 @@ fun SettingsScreen(
                 Box {
                     SettingsRow(
                         icon = Icons.Outlined.GridView,
-                        iconBg = NexoColors.PastelVideo,
-                        iconTint = Color(0xFF7B5CE6),
+                        iconTint = NexoColors.TintVideo,
                         title = stringResource(R.string.grid_size_label),
                         trailingText = when (preferences.gridSizeSetting) {
                             GridSizeSetting.AUTO -> stringResource(R.string.grid_auto)
@@ -528,7 +621,6 @@ fun SettingsScreen(
                         ?: stringResource(R.string.language_system)
                     SettingsRow(
                         icon = Icons.Outlined.Translate,
-                        iconBg = NexoColors.PastelAudio,
                         iconTint = NexoColors.SuccessGreen,
                         title = stringResource(R.string.language_label),
                         trailingText = currentLangLabel,
@@ -565,8 +657,7 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.BatteryChargingFull,
-                    iconBg = if (hasUnrestrictedBattery) NexoColors.PastelAudio else NexoColors.PastelDoc,
-                    iconTint = if (hasUnrestrictedBattery) NexoColors.SuccessGreen else Color(0xFFE68A2E),
+                    iconTint = if (hasUnrestrictedBattery) NexoColors.SuccessGreen else NexoColors.WarningAmber,
                     title = stringResource(R.string.bg_perm_battery_label),
                     trailingText = stringResource(
                         if (hasUnrestrictedBattery) R.string.bg_perm_battery_unrestricted
@@ -577,8 +668,7 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.NotificationsActive,
-                    iconBg = if (hasNotifPerm) NexoColors.PastelAudio else NexoColors.PastelDoc,
-                    iconTint = if (hasNotifPerm) NexoColors.SuccessGreen else Color(0xFFE68A2E),
+                    iconTint = if (hasNotifPerm) NexoColors.SuccessGreen else NexoColors.WarningAmber,
                     title = stringResource(R.string.bg_perm_notif_label),
                     trailingText = stringResource(
                         if (hasNotifPerm) R.string.bg_perm_granted
@@ -630,8 +720,7 @@ fun SettingsScreen(
                 Box {
                     SettingsRow(
                         icon = Icons.Outlined.Tune,
-                        iconBg = NexoColors.PastelPhoto,
-                        iconTint = NexoColors.AccentBlue,
+                        iconTint = NexoColors.TintPhoto,
                         title = stringResource(R.string.update_channel_label),
                         trailingText = preferences.updateChannel.uppercase(),
                         onClick = { showUpdateChannelMenu = true }
@@ -650,7 +739,6 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.SystemUpdate,
-                    iconBg = NexoColors.PastelAudio,
                     iconTint = NexoColors.SuccessGreen,
                     title = stringResource(R.string.update_check_action),
                     trailingText = when {
@@ -663,8 +751,7 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Code,
-                    iconBg = NexoColors.PastelArchive,
-                    iconTint = Color(0xFF5D6B82),
+                    iconTint = NexoColors.TintArchive,
                     title = stringResource(R.string.about_github_repo),
                     trailingText = "NexoCloud",
                     onClick = {
@@ -676,8 +763,7 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Verified,
-                    iconBg = NexoColors.PastelPhoto,
-                    iconTint = NexoColors.AccentBlue,
+                    iconTint = NexoColors.TintPhoto,
                     title = stringResource(R.string.about_version),
                     trailingText = "v${BuildConfig.VERSION_NAME} (${BuildConfig.RELEASE_CHANNEL})",
                     onClick = {}
@@ -685,7 +771,6 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.PersonOutline,
-                    iconBg = NexoColors.PastelAudio,
                     iconTint = NexoColors.SuccessGreen,
                     title = stringResource(R.string.about_author_label),
                     trailingText = stringResource(R.string.about_author_name),
@@ -694,8 +779,7 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Info,
-                    iconBg = NexoColors.PastelArchive,
-                    iconTint = Color(0xFF5D6B82),
+                    iconTint = NexoColors.TintArchive,
                     title = stringResource(R.string.about_app_action),
                     trailingText = null,
                     onClick = { showAboutDialog = true }
@@ -703,8 +787,7 @@ fun SettingsScreen(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.AutoMirrored.Outlined.HelpOutline,
-                    iconBg = NexoColors.PastelVideo,
-                    iconTint = Color(0xFF7B5CE6),
+                    iconTint = NexoColors.TintVideo,
                     title = stringResource(R.string.replay_tutorial),
                     trailingText = null,
                     onClick = onReplayTutorial
@@ -720,7 +803,7 @@ fun SettingsScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 16.dp)
+                    .padding(bottom = 12.dp)
             )
         }
     }
@@ -742,7 +825,7 @@ fun SettingsScreen(
         PeerPickerBottomSheet(
             peers = availablePeers,
             activePeerId = preferences.activePeerId,
-            isConnected = authState is TelegramAuthState.Connected,
+            isConnected = isConnected,
             isRefreshing = isRefreshingPeers,
             isCreatingChannel = isCreatingChannel,
             onRefreshPeers = onRefreshPeers,
@@ -777,27 +860,28 @@ private fun SettingsGroup(
             text = title,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
         )
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(content = content)
-        }
+        NexoBentoCard(
+            cornerRadius = 20.dp,
+            modifier = Modifier.fillMaxWidth(),
+            content = content
+        )
     }
 }
 
 @Composable
 private fun SettingsRow(
     icon: ImageVector,
-    iconBg: Color,
     iconTint: Color,
     title: String,
     trailingText: String?,
     onClick: () -> Unit
 ) {
+    val isDark = isNexoDarkSurface()
+    val effectiveTint = if (isDark) iconTint.copy(alpha = 0.92f) else iconTint
+    val iconBg = effectiveTint.copy(alpha = if (isDark) 0.16f else 0.12f)
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -816,7 +900,7 @@ private fun SettingsRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = iconTint,
+                tint = effectiveTint,
                 modifier = Modifier.size(19.dp)
             )
         }
@@ -832,7 +916,10 @@ private fun SettingsRow(
             Text(
                 text = trailingText,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 130.dp)
             )
         }
         Spacer(modifier = Modifier.width(4.dp))
@@ -862,6 +949,7 @@ private fun SettingsSwitchRow(
         Text(
             text = title,
             style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f)
         )
         Switch(checked = checked, onCheckedChange = onCheckedChange)
@@ -871,7 +959,7 @@ private fun SettingsSwitchRow(
 @Composable
 private fun SettingsDivider() {
     HorizontalDivider(
-        color = MaterialTheme.colorScheme.outlineVariant,
-        modifier = Modifier.padding(horizontal = 16.dp)
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+        modifier = Modifier.padding(horizontal = 14.dp)
     )
 }

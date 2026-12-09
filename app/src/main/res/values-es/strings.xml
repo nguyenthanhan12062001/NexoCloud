@@ -228,4 +228,17 @@
     <string name="delete_source_blocked_photopicker">%1$s subido. El selector de fotos de Android es de solo lectura — usa \"Cualquier archivo\" para borrar originales.</string>
     <string name="upload_photopicker_delete_hint">Los elementos del selector de fotos de Android son de solo lectura. Vuelve a seleccionarlos desde Archivos del sistema para borrar originales.</string>
     <string name="upload_repick_system_files">Elegir desde Archivos del sistema</string>
+
+    <string name="home_quick_upload">Subida rápida</string>
+    <string name="home_sync_library">Sincronizar nube</string>
+    <string name="files_filter_sort">Filtros y orden</string>
+    <string name="files_reset_filters">Restablecer</string>
+    <string name="files_apply_filters">Aplicar</string>
+    <string name="files_filter_smart">Vistas rápidas</string>
+    <string name="files_filter_type">Tipo de archivo</string>
+    <string name="files_filter_sort_by">Ordenar por</string>
+    <string name="files_filter_tags">Etiquetas</string>
+    <string name="settings_bg_health_title">Estado en segundo plano</string>
+    <string name="settings_bg_health_ok">Notificaciones y batería sin restricciones listas</string>
+    <string name="settings_bg_health_needs_fix">Toca para permitir permisos en segundo plano</string>
 </resources>

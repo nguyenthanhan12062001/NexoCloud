@@ -228,4 +228,17 @@
     <string name="delete_source_blocked_photopicker">%1$s をアップロードしました。Photo Picker は読み取り専用のため、元ファイルを削除するには「ファイル / ドキュメント」から選択してください。</string>
     <string name="upload_photopicker_delete_hint">Photo Picker の項目は読み取り専用のため元ファイルを削除できません。削除するにはシステムファイルから再選択してください。</string>
     <string name="upload_repick_system_files">システムファイルから再選択</string>
+
+    <string name="home_quick_upload">クイックアップロード</string>
+    <string name="home_sync_library">クラウド同期</string>
+    <string name="files_filter_sort">フィルターと並び替え</string>
+    <string name="files_reset_filters">リセット</string>
+    <string name="files_apply_filters">適用</string>
+    <string name="files_filter_smart">スマートビュー</string>
+    <string name="files_filter_type">ファイル形式</string>
+    <string name="files_filter_sort_by">並び順</string>
+    <string name="files_filter_tags">タグ</string>
+    <string name="settings_bg_health_title">バックグラウンド動作状態</string>
+    <string name="settings_bg_health_ok">通知とバッテリー制限なしの準備完了</string>
+    <string name="settings_bg_health_needs_fix">タップしてバックグラウンド権限を設定</string>
 </resources>

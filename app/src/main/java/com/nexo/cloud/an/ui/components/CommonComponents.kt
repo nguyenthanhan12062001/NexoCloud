@@ -1,5 +1,9 @@
 package com.nexo.cloud.an.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,7 +22,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -27,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -36,15 +43,53 @@ import com.nexo.cloud.an.core.data.local.FileEntity
 import com.nexo.cloud.an.core.data.local.FolderEntity
 import com.nexo.cloud.an.core.model.*
 import com.nexo.cloud.an.core.transfer.TransferManager
+import com.nexo.cloud.an.ui.theme.MonoFontFamily
 import com.nexo.cloud.an.ui.theme.NexoColors
 import com.nexo.cloud.an.ui.util.Formatters
 import com.nexo.cloud.an.ui.viewmodel.PendingUploadItem
 import java.io.File
 
 @Composable
+fun isNexoDarkSurface(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+@Composable
+fun NexoBentoCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 20.dp,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    val border = BorderStroke(1.dp, borderColor)
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            shape = shape,
+            color = containerColor,
+            border = border,
+            modifier = modifier
+        ) {
+            Column(content = content)
+        }
+    } else {
+        Surface(
+            shape = shape,
+            color = containerColor,
+            border = border,
+            modifier = modifier
+        ) {
+            Column(content = content)
+        }
+    }
+}
+
+@Composable
 fun FileThumbnailBox(
     file: FileEntity,
     modifier: Modifier = Modifier,
+    cornerRadius: Dp = 16.dp,
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
     onRequestThumbnail: ((FileEntity) -> Unit)? = null
@@ -60,11 +105,29 @@ fun FileThumbnailBox(
     }
     val isMissing = file.linkStatus == LinkStatus.MISSING_ON_CLOUD
     val isPdf = file.fileName.endsWith(".pdf", ignoreCase = true) || file.mimeType?.contains("pdf") == true
+    val selectionScale by animateFloatAsState(
+        targetValue = if (isSelected) 0.93f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "thumb_scale"
+    )
+    val shape = RoundedCornerShape(cornerRadius)
+    val containerBg = categoryContainerColor(file.category)
+    val tintColor = categoryAccentColor(file.category)
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(categoryPastelColor(file.category))
+            .scale(selectionScale)
+            .clip(shape)
+            .background(containerBg)
+            .border(
+                width = if (isSelected) 2.dp else 1.dp,
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                },
+                shape = shape
+            )
             .alpha(if (isMissing) 0.55f else 1f),
         contentAlignment = Alignment.Center
     ) {
@@ -76,20 +139,29 @@ fun FileThumbnailBox(
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            Icon(
-                imageVector = categoryIcon(file.category),
-                contentDescription = file.fileName,
-                tint = categoryTintColor(file.category),
-                modifier = Modifier.size(34.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(tintColor.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = categoryIcon(file.category),
+                    contentDescription = file.fileName,
+                    tint = tintColor,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
         }
 
         if (file.category == MediaCategory.VIDEO) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.48f)),
+                    .background(Color(0xA60F172A))
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -104,14 +176,15 @@ fun FileThumbnailBox(
                 Text(
                     text = dur,
                     color = Color.White,
+                    fontFamily = MonoFontFamily,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.6f))
-                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xB30F172A))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
         }
@@ -120,12 +193,13 @@ fun FileThumbnailBox(
             Text(
                 text = "PDF",
                 color = Color.White,
+                fontFamily = MonoFontFamily,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(6.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(NexoColors.ErrorRed)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
@@ -138,14 +212,15 @@ fun FileThumbnailBox(
                     .padding(6.dp)
                     .size(20.dp)
                     .clip(CircleShape)
-                    .background(NexoColors.SuccessGreen),
+                    .background(NexoColors.SuccessGreen)
+                    .border(1.5.dp, Color.White, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Check,
                     contentDescription = stringResource(R.string.status_offline_ready),
                     tint = Color.White,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(12.dp)
                 )
             }
         }
@@ -159,7 +234,7 @@ fun FileThumbnailBox(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(6.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(NexoColors.ErrorRed)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
@@ -170,12 +245,15 @@ fun FileThumbnailBox(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(8.dp)
-                    .size(22.dp)
+                    .size(24.dp)
                     .clip(CircleShape)
-                    .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f))
+                    .background(
+                        if (isSelected) MaterialTheme.colorScheme.primary
+                        else Color(0xCCFFFFFF)
+                    )
                     .border(
                         width = 1.5.dp,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color(0xFF98A2B3),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color(0xFF64748B),
                         shape = CircleShape
                     ),
                 contentAlignment = Alignment.Center
@@ -193,6 +271,28 @@ fun FileThumbnailBox(
     }
 }
 
+@Composable
+fun categoryContainerColor(category: MediaCategory): Color {
+    val isDark = isNexoDarkSurface()
+    return if (isDark) {
+        categoryAccentColor(category).copy(alpha = 0.16f)
+    } else {
+        categoryPastelColor(category)
+    }
+}
+
+@Composable
+fun categoryAccentColor(category: MediaCategory): Color {
+    val isDark = isNexoDarkSurface()
+    return when (category) {
+        MediaCategory.PHOTO -> if (isDark) Color(0xFF60A5FA) else NexoColors.TintPhoto
+        MediaCategory.VIDEO -> if (isDark) Color(0xFFA78BFA) else NexoColors.TintVideo
+        MediaCategory.DOCUMENT -> if (isDark) Color(0xFFFBBF24) else NexoColors.TintDoc
+        MediaCategory.AUDIO -> if (isDark) Color(0xFF4ADE80) else NexoColors.TintAudio
+        MediaCategory.ARCHIVE, MediaCategory.OTHER -> if (isDark) Color(0xFF94A3B8) else NexoColors.TintArchive
+    }
+}
+
 fun categoryPastelColor(category: MediaCategory): Color = when (category) {
     MediaCategory.PHOTO -> NexoColors.PastelPhoto
     MediaCategory.VIDEO -> NexoColors.PastelVideo
@@ -203,12 +303,12 @@ fun categoryPastelColor(category: MediaCategory): Color = when (category) {
 }
 
 fun categoryTintColor(category: MediaCategory): Color = when (category) {
-    MediaCategory.PHOTO -> Color(0xFF2689D8)
-    MediaCategory.VIDEO -> Color(0xFF7B5CE6)
-    MediaCategory.DOCUMENT -> Color(0xFFE68A2E)
-    MediaCategory.AUDIO -> Color(0xFF27AE60)
-    MediaCategory.ARCHIVE -> Color(0xFF5D6B82)
-    MediaCategory.OTHER -> Color(0xFF5D6B82)
+    MediaCategory.PHOTO -> NexoColors.TintPhoto
+    MediaCategory.VIDEO -> NexoColors.TintVideo
+    MediaCategory.DOCUMENT -> NexoColors.TintDoc
+    MediaCategory.AUDIO -> NexoColors.TintAudio
+    MediaCategory.ARCHIVE -> NexoColors.TintArchive
+    MediaCategory.OTHER -> NexoColors.TintArchive
 }
 
 fun categoryIcon(category: MediaCategory) = when (category) {
@@ -230,12 +330,13 @@ fun PeerSwitcherPill(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.primaryContainer,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
         modifier = modifier.testTag("peer_switcher_pill")
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
         ) {
             Icon(
                 imageVector = if (peerType == PeerType.SAVED_MESSAGES) {
@@ -252,6 +353,7 @@ fun PeerSwitcherPill(
                 text = peerTitle,
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

@@ -228,4 +228,17 @@
     <string name="delete_source_blocked_photopicker">%1$s diunggah. Pemilih Foto Android bersifat baca-saja — gunakan pemilih File/Dokumen untuk menghapus file asli.</string>
     <string name="upload_photopicker_delete_hint">Item dari Pemilih Foto Android bersifat baca-saja sehingga file asli tidak dapat dihapus. Pilih ulang lewat File Sistem.</string>
     <string name="upload_repick_system_files">Pilih ulang lewat File Sistem</string>
+
+    <string name="home_quick_upload">Unggah Cepat</string>
+    <string name="home_sync_library">Sinkronkan Cloud</string>
+    <string name="files_filter_sort">Filter &amp; Urutkan</string>
+    <string name="files_reset_filters">Reset</string>
+    <string name="files_apply_filters">Terapkan</string>
+    <string name="files_filter_smart">Tampilan Cepat</string>
+    <string name="files_filter_type">Jenis File</string>
+    <string name="files_filter_sort_by">Urutkan</string>
+    <string name="files_filter_tags">Tag</string>
+    <string name="settings_bg_health_title">Kesiapan Latar Belakang</string>
+    <string name="settings_bg_health_ok">Notifikasi &amp; baterai tanpa batas siap</string>
+    <string name="settings_bg_health_needs_fix">Ketuk untuk mengizinkan notifikasi &amp; baterai</string>
 </resources>

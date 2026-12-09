@@ -113,32 +113,32 @@ class VersioningAndModelTest {
             ?: File("../version.json")
         val manifest = json.decodeFromString<RemoteVersionManifest>(versionJsonText.readText())
         assertEquals("stable", manifest.activeChannel)
-        assertEquals("1.2.0", manifest.stable?.versionName)
-        assertEquals(4, manifest.stable?.versionCode)
+        assertEquals("1.3.0", manifest.stable?.versionName)
+        assertEquals(5, manifest.stable?.versionCode)
         assertEquals("1.0.0-beta.1", manifest.beta?.versionName)
         assertEquals(1, manifest.beta?.versionCode)
 
         val releasesPayload = """
             [
               {
-                "tag_name": "v1.2.0",
-                "html_url": "https://github.com/nguyenthanhan12062001/NexoCloud/releases/tag/v1.2.0",
+                "tag_name": "v1.3.0",
+                "html_url": "https://github.com/nguyenthanhan12062001/NexoCloud/releases/tag/v1.3.0",
                 "prerelease": false,
-                "body": "Release 1.2.0",
+                "body": "Release 1.3.0",
                 "assets": [
                   {
-                    "name": "NexoCloud-1.2.0-stable-release.apk",
-                    "browser_download_url": "https://github.com/nguyenthanhan12062001/NexoCloud/releases/download/v1.2.0/NexoCloud-1.2.0-stable-release.apk"
+                    "name": "NexoCloud-1.3.0-stable-release.apk",
+                    "browser_download_url": "https://github.com/nguyenthanhan12062001/NexoCloud/releases/download/v1.3.0/NexoCloud-1.3.0-stable-release.apk"
                   }
                 ]
               }
             ]
         """.trimIndent()
         val releases = json.decodeFromString<List<GitHubReleaseSummary>>(releasesPayload)
-        assertEquals("v1.2.0", releases.first().tag_name)
+        assertEquals("v1.3.0", releases.first().tag_name)
         assertFalse(releases.first().prerelease)
         assertEquals(
-            "NexoCloud-1.2.0-stable-release.apk",
+            "NexoCloud-1.3.0-stable-release.apk",
             releases.first().assets.firstOrNull()?.name
         )
     }

@@ -2,9 +2,9 @@
 <resources>
     <string name="app_name">NexoCloud</string>
 
-    <string name="nav_home">Home</string>
-    <string name="nav_files">Files</string>
-    <string name="nav_transfers">Transfers</string>
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_files">Tệp tin</string>
+    <string name="nav_transfers">Truyền tải</string>
     <string name="nav_settings">Cài đặt</string>
 
     <string name="home_greeting">Xin chào!</string>
@@ -254,4 +254,18 @@
     <string name="delete_source_blocked_photopicker">Đã tải %1$s. Trình chọn ảnh Android chỉ cho đọc — hãy dùng mục \"Mọi loại tệp\" để xóa bản gốc.</string>
     <string name="upload_photopicker_delete_hint">Trình chọn ảnh Android chỉ cấp quyền đọc nên không thể tự xóa file gốc. Chọn lại qua Trình quản lý tệp hệ thống để xóa được file gốc.</string>
     <string name="upload_repick_system_files">Chọn lại qua Tệp hệ thống</string>
+
+    <!-- Bento Cloud Redesign -->
+    <string name="home_quick_upload">Tải lên nhanh</string>
+    <string name="home_sync_library">Đồng bộ Cloud</string>
+    <string name="files_filter_sort">Lọc &amp; Sắp xếp</string>
+    <string name="files_reset_filters">Đặt lại</string>
+    <string name="files_apply_filters">Áp dụng</string>
+    <string name="files_filter_smart">Chế độ xem</string>
+    <string name="files_filter_type">Loại tệp</string>
+    <string name="files_filter_sort_by">Sắp xếp theo</string>
+    <string name="files_filter_tags">Thẻ (Tags)</string>
+    <string name="settings_bg_health_title">Sẵn sàng chạy nền</string>
+    <string name="settings_bg_health_ok">Thông báo &amp; pin không giới hạn đã sẵn sàng</string>
+    <string name="settings_bg_health_needs_fix">Chạm để cấp quyền thông báo &amp; chạy nền</string>
 </resources>

@@ -87,7 +87,7 @@ fun FilePreviewScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF101622))
+            .background(Color(0xFF0B0F17))
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         Box(
@@ -118,7 +118,7 @@ fun FilePreviewScreen(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.35f))
+                        .background(Color.Black.copy(alpha = 0.42f))
                         .testTag("preview_back_button")
                 ) {
                     Icon(
@@ -133,7 +133,7 @@ fun FilePreviewScreen(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.35f))
+                        .background(Color.Black.copy(alpha = 0.42f))
                 ) {
                     Icon(
                         imageVector = if (currentFile.isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
@@ -148,7 +148,7 @@ fun FilePreviewScreen(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.35f))
+                            .background(Color.Black.copy(alpha = 0.42f))
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.MoreVert,
@@ -187,7 +187,7 @@ fun FilePreviewScreen(
             // Counter pill
             Surface(
                 shape = RoundedCornerShape(50),
-                color = Color.Black.copy(alpha = 0.5f),
+                color = Color.Black.copy(alpha = 0.55f),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 14.dp)
@@ -195,8 +195,9 @@ fun FilePreviewScreen(
                 Text(
                     text = "${pagerState.currentPage + 1} / ${files.size}",
                     color = Color.White,
+                    fontFamily = com.nexo.cloud.an.ui.theme.MonoFontFamily,
                     style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                 )
             }
         }

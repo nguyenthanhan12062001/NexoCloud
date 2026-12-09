@@ -5,9 +5,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -19,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,18 +37,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nexo.cloud.an.R
 import com.nexo.cloud.an.core.data.local.FileEntity
 import com.nexo.cloud.an.core.data.local.FolderEntity
 import com.nexo.cloud.an.core.data.preferences.AppPreferences
 import com.nexo.cloud.an.core.model.*
 import com.nexo.cloud.an.ui.components.*
+import com.nexo.cloud.an.ui.theme.MonoFontFamily
 import com.nexo.cloud.an.ui.theme.NexoColors
 import com.nexo.cloud.an.ui.util.Formatters
 import com.nexo.cloud.an.ui.viewmodel.FilesFilterState
 import com.nexo.cloud.an.ui.viewmodel.PendingUploadItem
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun FilesScreen(
     preferences: AppPreferences,
@@ -100,8 +106,7 @@ fun FilesScreen(
     onCreatePrivateChannel: (String) -> Unit = {}
 ) {
     var showPeerSheet by remember { mutableStateOf(false) }
-    var showCategoryMenu by remember { mutableStateOf(false) }
-    var showSortMenu by remember { mutableStateOf(false) }
+    var showFilterSheet by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showUploadPickerMenu by remember { mutableStateOf(false) }
     var renameTargetFile by remember { mutableStateOf<FileEntity?>(null) }
@@ -129,6 +134,15 @@ fun FilesScreen(
     val currentFolder = allFolders.firstOrNull { it.folderId == filterState.currentFolderId }
     val isInTrash = filterState.smartFilter == SmartFilter.TRASH
 
+    val activeFilterCount = remember(filterState) {
+        var count = 0
+        if (filterState.smartFilter != SmartFilter.ALL) count++
+        if (filterState.selectedCategory != null) count++
+        if (!filterState.selectedTag.isNullOrBlank()) count++
+        if (filterState.sortOption != SortOption.NEWEST) count++
+        count
+    }
+
     BackHandler(enabled = isSelectionMode || filterState.currentFolderId != null || isInTrash) {
         when {
             isSelectionMode -> onClearSelection()
@@ -150,9 +164,15 @@ fun FilesScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = 12.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+                bottom = 104.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // 1. Clean Top Header
             item {
                 if (isSelectionMode) {
                     Row(
@@ -169,7 +189,7 @@ fun FilesScreen(
                         )
                     }
                 } else {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
@@ -225,12 +245,24 @@ fun FilesScreen(
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        PeerSwitcherPill(
-                            peerTitle = preferences.activePeerTitle,
-                            peerType = preferences.activePeerType,
-                            onClick = { showPeerSheet = true }
-                        )
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            PeerSwitcherPill(
+                                peerTitle = preferences.activePeerTitle,
+                                peerType = preferences.activePeerType,
+                                onClick = { showPeerSheet = true }
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text(
+                                text = stringResource(R.string.folder_item_count, folders.size + files.size),
+                                fontFamily = MonoFontFamily,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -245,200 +277,170 @@ fun FilesScreen(
                 }
             }
 
-            item {
-                OutlinedTextField(
-                    value = filterState.searchQuery,
-                    onValueChange = onSearchChange,
-                    placeholder = { Text(stringResource(R.string.search_library_hint)) },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (filterState.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }) {
-                                Icon(Icons.Outlined.Close, contentDescription = null)
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("files_search_input")
-                )
-            }
-
-            // Smart filter chips row
-            item {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                ) {
-                    SmartFilterChip(
-                        label = stringResource(R.string.filter_all),
-                        selected = filterState.smartFilter == SmartFilter.ALL,
-                        onClick = { onSmartFilterChange(SmartFilter.ALL) }
-                    )
-                    SmartFilterChip(
-                        label = stringResource(R.string.filter_favorites),
-                        selected = filterState.smartFilter == SmartFilter.FAVORITES,
-                        onClick = { onSmartFilterChange(SmartFilter.FAVORITES) }
-                    )
-                    SmartFilterChip(
-                        label = stringResource(R.string.filter_large),
-                        selected = filterState.smartFilter == SmartFilter.LARGE_FILES,
-                        onClick = { onSmartFilterChange(SmartFilter.LARGE_FILES) }
-                    )
-                    SmartFilterChip(
-                        label = stringResource(R.string.filter_unfiled),
-                        selected = filterState.smartFilter == SmartFilter.UNFILED,
-                        onClick = { onSmartFilterChange(SmartFilter.UNFILED) }
-                    )
-                    SmartFilterChip(
-                        label = stringResource(R.string.filter_offline),
-                        selected = filterState.smartFilter == SmartFilter.OFFLINE_READY,
-                        onClick = { onSmartFilterChange(SmartFilter.OFFLINE_READY) }
-                    )
-                    SmartFilterChip(
-                        label = stringResource(R.string.filter_duplicates),
-                        selected = filterState.smartFilter == SmartFilter.DUPLICATES,
-                        onClick = { onSmartFilterChange(SmartFilter.DUPLICATES) }
-                    )
-                    SmartFilterChip(
-                        label = stringResource(R.string.filter_trash_count, trashedCount),
-                        selected = filterState.smartFilter == SmartFilter.TRASH,
-                        onClick = { onSmartFilterChange(SmartFilter.TRASH) }
-                    )
-                }
-            }
-
-            if (availableTags.isNotEmpty() && !isInTrash) {
-                item {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                    ) {
-                        availableTags.forEach { tag ->
-                            val selected = filterState.selectedTag.equals(tag, ignoreCase = true)
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onTagFilterChange(tag) },
-                                leadingIcon = {
-                                    Icon(Icons.Outlined.Tag, contentDescription = null, modifier = Modifier.size(14.dp))
-                                },
-                                label = { Text(tag) },
-                                shape = CircleShape
-                            )
-                        }
-                    }
-                }
-            }
-
+            // 2. Single Unified Search + Filter + View Mode Row
             item {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box {
-                        FilterChip(
-                            selected = filterState.selectedCategory != null,
-                            onClick = { showCategoryMenu = true },
-                            label = { Text(categoryLabel(filterState.selectedCategory)) },
-                            trailingIcon = {
-                                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            shape = CircleShape
-                        )
-                        DropdownMenu(expanded = showCategoryMenu, onDismissRequest = { showCategoryMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.cat_all)) },
-                                onClick = { onCategoryChange(null); showCategoryMenu = false }
+                    OutlinedTextField(
+                        value = filterState.searchQuery,
+                        onValueChange = onSearchChange,
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.search_library_hint),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            listOf(
-                                MediaCategory.PHOTO,
-                                MediaCategory.VIDEO,
-                                MediaCategory.DOCUMENT,
-                                MediaCategory.AUDIO,
-                                MediaCategory.ARCHIVE
-                            ).forEach { cat ->
-                                DropdownMenuItem(
-                                    text = { Text(categoryLabel(cat)) },
-                                    onClick = { onCategoryChange(cat); showCategoryMenu = false }
-                                )
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (filterState.searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchChange("") }) {
+                                    Icon(Icons.Outlined.Close, contentDescription = null)
+                                }
                             }
-                        }
-                    }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("files_search_input")
+                    )
 
-                    Box {
-                        FilterChip(
-                            selected = false,
-                            onClick = { showSortMenu = true },
-                            label = { Text(sortLabel(filterState.sortOption)) },
-                            trailingIcon = {
-                                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            shape = CircleShape
-                        )
-                        DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                            SortOption.entries.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(sortLabel(option)) },
-                                    onClick = { onSortChange(option); showSortMenu = false }
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.weight(1f))
-
+                    // Filter Sheet Trigger
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.testTag("files_view_toggle")
+                        onClick = { showFilterSheet = true },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (activeFilterCount > 0) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (activeFilterCount > 0) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                            }
+                        ),
+                        modifier = Modifier
+                            .size(54.dp)
+                            .testTag("files_filter_sheet_button")
                     ) {
-                        Row(modifier = Modifier.padding(3.dp)) {
-                            IconButton(
-                                onClick = { if (filterState.gridMode != GridMode.GRID) onToggleGridMode() },
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(
-                                        if (filterState.gridMode == GridMode.GRID) MaterialTheme.colorScheme.primary
-                                        else Color.Transparent
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Tune,
+                                contentDescription = stringResource(R.string.files_filter_sort),
+                                tint = if (activeFilterCount > 0) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                modifier = Modifier.size(22.dp)
+                            )
+                            if (activeFilterCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(8.dp)
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = activeFilterCount.toString(),
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.GridView,
-                                    contentDescription = "Grid",
-                                    tint = if (filterState.gridMode == GridMode.GRID) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                }
                             }
-                            IconButton(
-                                onClick = { if (filterState.gridMode != GridMode.LIST) onToggleGridMode() },
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(
-                                        if (filterState.gridMode == GridMode.LIST) MaterialTheme.colorScheme.primary
-                                        else Color.Transparent
-                                    )
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.ViewList,
-                                    contentDescription = "List",
-                                    tint = if (filterState.gridMode == GridMode.LIST) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                        }
+                    }
+
+                    // View Toggle Pill
+                    Surface(
+                        onClick = onToggleGridMode,
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .size(54.dp)
+                            .testTag("files_view_toggle")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (filterState.gridMode == GridMode.GRID) {
+                                    Icons.AutoMirrored.Outlined.ViewList
+                                } else {
+                                    Icons.Outlined.GridView
+                                },
+                                contentDescription = if (filterState.gridMode == GridMode.GRID) "List" else "Grid",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Single Compact Active Filter Strip (Only shown when filters are applied)
+            if (activeFilterCount > 0) {
+                item {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        if (filterState.smartFilter != SmartFilter.ALL) {
+                            ActiveFilterChip(
+                                label = smartFilterLabel(filterState.smartFilter, trashedCount),
+                                onClear = { onSmartFilterChange(SmartFilter.ALL) }
+                            )
+                        }
+                        if (filterState.selectedCategory != null) {
+                            ActiveFilterChip(
+                                label = categoryLabel(filterState.selectedCategory),
+                                onClear = { onCategoryChange(null) }
+                            )
+                        }
+                        if (!filterState.selectedTag.isNullOrBlank()) {
+                            ActiveFilterChip(
+                                label = "#${filterState.selectedTag}",
+                                onClear = { onTagFilterChange(filterState.selectedTag) }
+                            )
+                        }
+                        if (filterState.sortOption != SortOption.NEWEST) {
+                            ActiveFilterChip(
+                                label = sortLabel(filterState.sortOption),
+                                onClear = { onSortChange(SortOption.NEWEST) }
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                onSmartFilterChange(SmartFilter.ALL)
+                                onCategoryChange(null)
+                                filterState.selectedTag?.let(onTagFilterChange)
+                                onSortChange(SortOption.NEWEST)
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.files_reset_filters),
+                                style = MaterialTheme.typography.labelMedium
+                            )
                         }
                     }
                 }
@@ -446,9 +448,13 @@ fun FilesScreen(
 
             if (isInTrash) {
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = NexoColors.PastelDoc,
+                    NexoBentoCard(
+                        containerColor = if (isNexoDarkSurface()) {
+                            NexoColors.WarningAmber.copy(alpha = 0.14f)
+                        } else {
+                            NexoColors.PastelDoc
+                        },
+                        borderColor = NexoColors.WarningAmber.copy(alpha = 0.35f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -458,13 +464,12 @@ fun FilesScreen(
                             Icon(
                                 imageVector = Icons.Outlined.DeleteSweep,
                                 contentDescription = null,
-                                tint = Color(0xFFB54708)
+                                tint = NexoColors.WarningAmber
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = stringResource(R.string.trash_banner_desc),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF7A2E0E),
                                 modifier = Modifier.weight(1f)
                             )
                             if (files.isNotEmpty()) {
@@ -483,29 +488,27 @@ fun FilesScreen(
 
             if (folders.isEmpty() && files.isEmpty()) {
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    NexoBentoCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(28.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(28.dp)
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.img_empty_library),
+                                painter = painterResource(id = R.drawable.img_empty_library_1796825482098),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(140.dp)
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .size(144.dp)
+                                    .clip(RoundedCornerShape(22.dp))
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(14.dp))
                             Text(
                                 text = stringResource(if (isInTrash) R.string.trash_empty_title else R.string.empty_library_title),
                                 style = MaterialTheme.typography.titleLarge
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = stringResource(if (isInTrash) R.string.trash_empty_desc else R.string.empty_library_desc),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -516,15 +519,17 @@ fun FilesScreen(
                 }
             }
 
+            // 4. Folders Bento Grid
             if (folders.isNotEmpty()) {
                 item {
                     Text(
                         text = stringResource(R.string.folders_section),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                 }
-                val folderRows = folders.chunked(columns)
+                val folderCols = if (columns >= 3) 2 else columns
+                val folderRows = folders.chunked(folderCols)
                 items(folderRows) { rowFolders ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -532,7 +537,7 @@ fun FilesScreen(
                     ) {
                         rowFolders.forEach { folder ->
                             val countInFolder = allFilesForPeer.count { it.folderId == folder.folderId }
-                            FolderGridCard(
+                            FolderBentoCard(
                                 folder = folder,
                                 itemCount = countInFolder,
                                 onClick = { onOpenFolder(folder.folderId) },
@@ -542,19 +547,20 @@ fun FilesScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        repeat(columns - rowFolders.size) {
+                        repeat(folderCols - rowFolders.size) {
                             Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
             }
 
+            // 5. Files Grid or List
             if (files.isNotEmpty()) {
                 item {
                     Text(
                         text = stringResource(R.string.files_section),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                 }
                 if (filterState.gridMode == GridMode.GRID && !isInTrash) {
@@ -629,30 +635,44 @@ fun FilesScreen(
             }
         }
 
-        if (isSelectionMode) {
+        // Floating Selection Action Pill
+        AnimatedVisibility(
+            visible = isSelectionMode,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+        ) {
             Surface(
-                shadowElevation = 8.dp,
+                shadowElevation = 10.dp,
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     horizontalArrangement = Arrangement.SpaceEvenly,
-                    modifier = Modifier.padding(vertical = 10.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     TextButton(onClick = { showMoveSelectedDialog = true }) {
                         Icon(Icons.Outlined.DriveFileMove, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.move))
                     }
+                    VerticalDivider(
+                        modifier = Modifier.height(22.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
                     TextButton(onClick = { showDeleteSelectedDialog = true }) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = Color(0xFFE05252))
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = NexoColors.ErrorRed)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.delete), color = Color(0xFFE05252))
+                        Text(stringResource(R.string.delete), color = NexoColors.ErrorRed)
                     }
                 }
             }
-        } else if (!isInTrash) {
+        }
+
+        if (!isSelectionMode && !isInTrash) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -660,7 +680,7 @@ fun FilesScreen(
             ) {
                 FloatingActionButton(
                     onClick = { showUploadPickerMenu = true },
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(18.dp),
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = Color.White,
                     modifier = Modifier.testTag("files_upload_fab")
@@ -692,6 +712,19 @@ fun FilesScreen(
                 }
             }
         }
+    }
+
+    if (showFilterSheet) {
+        FilesFilterBottomSheet(
+            filterState = filterState,
+            trashedCount = trashedCount,
+            availableTags = availableTags,
+            onSmartFilterChange = onSmartFilterChange,
+            onCategoryChange = onCategoryChange,
+            onSortChange = onSortChange,
+            onTagFilterChange = onTagFilterChange,
+            onDismiss = { showFilterSheet = false }
+        )
     }
 
     if (pendingUploadItems.isNotEmpty()) {
@@ -832,21 +865,197 @@ fun FilesScreen(
 }
 
 @Composable
-private fun SmartFilterChip(
+private fun ActiveFilterChip(
     label: String,
-    selected: Boolean,
-    onClick: () -> Unit
+    onClear: () -> Unit
 ) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        shape = CircleShape
-    )
+    Surface(
+        onClick = onClear,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Icon(
+                imageVector = Icons.Outlined.Close,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun FilesFilterBottomSheet(
+    filterState: FilesFilterState,
+    trashedCount: Int,
+    availableTags: List<String>,
+    onSmartFilterChange: (SmartFilter) -> Unit,
+    onCategoryChange: (MediaCategory?) -> Unit,
+    onSortChange: (SortOption) -> Unit,
+    onTagFilterChange: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = stringResource(R.string.files_filter_sort),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = {
+                        onSmartFilterChange(SmartFilter.ALL)
+                        onCategoryChange(null)
+                        filterState.selectedTag?.let(onTagFilterChange)
+                        onSortChange(SortOption.NEWEST)
+                    }
+                ) {
+                    Text(stringResource(R.string.files_reset_filters))
+                }
+            }
+
+            // Smart Views
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.files_filter_smart),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SmartFilter.entries.forEach { sf ->
+                        FilterChip(
+                            selected = filterState.smartFilter == sf,
+                            onClick = { onSmartFilterChange(sf) },
+                            label = { Text(smartFilterLabel(sf, trashedCount)) },
+                            shape = CircleShape
+                        )
+                    }
+                }
+            }
+
+            // File Type
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.files_filter_type),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val cats = listOf<MediaCategory?>(
+                        null,
+                        MediaCategory.PHOTO,
+                        MediaCategory.VIDEO,
+                        MediaCategory.DOCUMENT,
+                        MediaCategory.AUDIO,
+                        MediaCategory.ARCHIVE
+                    )
+                    cats.forEach { cat ->
+                        FilterChip(
+                            selected = filterState.selectedCategory == cat,
+                            onClick = { onCategoryChange(cat) },
+                            label = { Text(categoryLabel(cat)) },
+                            shape = CircleShape
+                        )
+                    }
+                }
+            }
+
+            // Sort Order
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.files_filter_sort_by),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SortOption.entries.forEach { option ->
+                        FilterChip(
+                            selected = filterState.sortOption == option,
+                            onClick = { onSortChange(option) },
+                            label = { Text(sortLabel(option)) },
+                            shape = CircleShape
+                        )
+                    }
+                }
+            }
+
+            // Tags
+            if (availableTags.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.files_filter_tags),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        availableTags.forEach { tag ->
+                            val selected = filterState.selectedTag.equals(tag, ignoreCase = true)
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onTagFilterChange(tag) },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.Tag, contentDescription = null, modifier = Modifier.size(14.dp))
+                                },
+                                label = { Text(tag) },
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                }
+            }
+
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Text(stringResource(R.string.files_apply_filters), fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+    }
 }
 
 @Composable
-private fun FolderGridCard(
+private fun FolderBentoCard(
     folder: FolderEntity,
     itemCount: Int,
     onClick: () -> Unit,
@@ -857,26 +1066,27 @@ private fun FolderGridCard(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val folderTint = folderColorForKey(folder.colorKey)
-    Surface(
+    NexoBentoCard(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
+        cornerRadius = 18.dp,
         modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(68.dp)
+                    .size(42.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(folderTint.copy(alpha = 0.14f)),
+                    .background(folderTint.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Folder,
                     contentDescription = folder.folderName,
                     tint = folderTint,
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(24.dp)
                 )
                 if (folder.isVault) {
                     Icon(
@@ -884,50 +1094,47 @@ private fun FolderGridCard(
                         contentDescription = stringResource(R.string.vault_badge),
                         tint = folderTint,
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .size(16.dp)
+                            .align(Alignment.BottomEnd)
+                            .padding(3.dp)
+                            .size(12.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = folder.folderName,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = stringResource(R.string.folder_item_count, itemCount),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = folder.folderName,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(R.string.folder_item_count, itemCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Box {
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Outlined.MoreVert, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
-                Box {
-                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.rename)) },
-                            onClick = { menuOpen = false; onRename() }
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    stringResource(if (folder.isVault) R.string.vault_unlock_folder else R.string.vault_lock_folder)
-                                )
-                            },
-                            onClick = { menuOpen = false; onToggleVault() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.delete)) },
-                            onClick = { menuOpen = false; onDelete() }
-                        )
-                    }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.rename)) },
+                        onClick = { menuOpen = false; onRename() }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(if (folder.isVault) R.string.vault_unlock_folder else R.string.vault_lock_folder)
+                            )
+                        },
+                        onClick = { menuOpen = false; onToggleVault() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.delete)) },
+                        onClick = { menuOpen = false; onDelete() }
+                    )
                 }
             }
         }
@@ -954,31 +1161,56 @@ private fun FileGridItem(
     var menuOpen by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
-        FileThumbnailBox(
-            file = file,
-            isSelectionMode = isSelectionMode,
-            isSelected = isSelected,
-            onRequestThumbnail = onRequestThumbnail,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-        )
+        Box {
+            FileThumbnailBox(
+                file = file,
+                cornerRadius = 16.dp,
+                isSelectionMode = isSelectionMode,
+                isSelected = isSelected,
+                onRequestThumbnail = onRequestThumbnail,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+            )
+            if (file.isFavorite && !isSelectionMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xA60F172A)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = stringResource(R.string.favorite),
+                        tint = Color(0xFFFFD166),
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = file.fileName,
                     style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = Formatters.formatBytes(file.fileSize),
-                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = MonoFontFamily,
+                    fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1023,9 +1255,8 @@ private fun FileListRow(
     onRequestThumbnail: (FileEntity) -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
+    NexoBentoCard(
+        cornerRadius = 16.dp,
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -1036,20 +1267,33 @@ private fun FileListRow(
         ) {
             FileThumbnailBox(
                 file = file,
+                cornerRadius = 12.dp,
                 isSelectionMode = isSelectionMode,
                 isSelected = isSelected,
                 onRequestThumbnail = onRequestThumbnail,
-                modifier = Modifier.size(52.dp)
+                modifier = Modifier.size(54.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = file.fileName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = file.fileName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (file.isFavorite) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = Color(0xFFF59E0B),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
                 val tagSuffix = if (file.tagsCsv.isNotBlank()) " • #${file.tagsCsv}" else ""
                 Text(
                     text = "${Formatters.formatBytes(file.fileSize)} • ${Formatters.formatRelativeTime(file.uploadedAt)}$tagSuffix",
@@ -1111,7 +1355,7 @@ private fun FileContextMenu(
                 onClick = { onDismiss(); onRestore() }
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.trash_delete_permanently), color = Color(0xFFE05252)) },
+                text = { Text(stringResource(R.string.trash_delete_permanently), color = NexoColors.ErrorRed) },
                 onClick = { onDismiss(); onDelete() }
             )
         } else {
@@ -1136,11 +1380,22 @@ private fun FileContextMenu(
                 onClick = { onDismiss(); onMove() }
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.delete), color = Color(0xFFE05252)) },
+                text = { Text(stringResource(R.string.delete), color = NexoColors.ErrorRed) },
                 onClick = { onDismiss(); onDelete() }
             )
         }
     }
+}
+
+@Composable
+private fun smartFilterLabel(sf: SmartFilter, trashedCount: Int): String = when (sf) {
+    SmartFilter.ALL -> stringResource(R.string.filter_all)
+    SmartFilter.FAVORITES -> stringResource(R.string.filter_favorites)
+    SmartFilter.LARGE_FILES -> stringResource(R.string.filter_large)
+    SmartFilter.UNFILED -> stringResource(R.string.filter_unfiled)
+    SmartFilter.OFFLINE_READY -> stringResource(R.string.filter_offline)
+    SmartFilter.DUPLICATES -> stringResource(R.string.filter_duplicates)
+    SmartFilter.TRASH -> stringResource(R.string.filter_trash_count, trashedCount)
 }
 
 @Composable

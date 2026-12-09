@@ -1,5 +1,9 @@
 package com.nexo.cloud.an.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,19 +23,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nexo.cloud.an.R
 import com.nexo.cloud.an.core.data.local.TransferTaskEntity
 import com.nexo.cloud.an.core.model.TransferStatus
 import com.nexo.cloud.an.core.model.TransferType
 import com.nexo.cloud.an.core.telegram.TdLibTelegramGateway
 import com.nexo.cloud.an.ui.components.FeatureDiscoveryBanner
+import com.nexo.cloud.an.ui.components.NexoBentoCard
+import com.nexo.cloud.an.ui.components.categoryAccentColor
+import com.nexo.cloud.an.ui.components.categoryContainerColor
 import com.nexo.cloud.an.ui.components.categoryIcon
-import com.nexo.cloud.an.ui.components.categoryPastelColor
-import com.nexo.cloud.an.ui.components.categoryTintColor
+import com.nexo.cloud.an.ui.theme.MonoFontFamily
 import com.nexo.cloud.an.ui.theme.NexoColors
 import com.nexo.cloud.an.ui.util.Formatters
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransfersScreen(
     transfers: List<TransferTaskEntity>,
@@ -64,8 +70,8 @@ fun TransfersScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 20.dp)
+            .padding(top = 12.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
@@ -76,17 +82,28 @@ fun TransfersScreen(
                 modifier = Modifier.weight(1f)
             )
             if (completedList.isNotEmpty() || failedList.isNotEmpty()) {
-                TextButton(
+                FilledTonalButton(
                     onClick = onClearFinished,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier.testTag("transfers_clear_button")
                 ) {
-                    Text(stringResource(R.string.transfer_clear_done))
+                    Icon(
+                        imageVector = Icons.Outlined.CleaningServices,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.transfer_clear_done),
+                        style = MaterialTheme.typography.labelMedium
+                    )
                 }
             }
         }
 
         if (showDiscoveryBanner) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             FeatureDiscoveryBanner(
                 message = stringResource(R.string.discovery_step_transfers),
                 onGotIt = onDismissDiscovery,
@@ -94,79 +111,88 @@ fun TransfersScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        SecondaryTabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = Color.Transparent,
-            divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
+        // Segmented Pill Tab Bar
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Tab(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = {
-                    Text(
-                        text = stringResource(R.string.transfers_active, activeList.size),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                modifier = Modifier.testTag("transfers_tab_active")
-            )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = {
-                    Text(
-                        text = stringResource(R.string.transfers_completed, completedList.size),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                modifier = Modifier.testTag("transfers_tab_completed")
-            )
-            Tab(
-                selected = selectedTab == 2,
-                onClick = { selectedTab = 2 },
-                text = {
-                    Text(
-                        text = stringResource(R.string.transfers_failed, failedList.size),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                modifier = Modifier.testTag("transfers_tab_failed")
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(4.dp)
+            ) {
+                SegmentedTransferTab(
+                    label = stringResource(R.string.transfers_active, activeList.size),
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("transfers_tab_active")
+                )
+                SegmentedTransferTab(
+                    label = stringResource(R.string.transfers_completed, completedList.size),
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("transfers_tab_completed")
+                )
+                SegmentedTransferTab(
+                    label = stringResource(R.string.transfers_failed, failedList.size),
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("transfers_tab_failed")
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         if (shownList.isEmpty()) {
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = 24.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(24.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.SwapVert,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        modifier = Modifier.size(56.dp)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = stringResource(R.string.transfers_empty_title),
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.transfers_empty_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                NexoBentoCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(28.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.SwapVert,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(32.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = stringResource(R.string.transfers_empty_title),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.transfers_empty_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         } else {
@@ -188,6 +214,34 @@ fun TransfersScreen(
 }
 
 @Composable
+private fun SegmentedTransferTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        modifier = modifier.height(40.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 6.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun TransferTaskCard(
     task: TransferTaskEntity,
     onPause: () -> Unit,
@@ -196,12 +250,16 @@ private fun TransferTaskCard(
 ) {
     val category = TdLibTelegramGateway.categorizeFile(task.fileName, task.mimeType)
     val total = task.totalBytes.coerceAtLeast(1L)
-    val progress = (task.bytesTransferred.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-    val percent = if (task.status == TransferStatus.COMPLETED) 100 else (progress * 100).toInt()
+    val rawProgress = (task.bytesTransferred.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = if (task.status == TransferStatus.COMPLETED) 1f else rawProgress,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "transfer_progress"
+    )
+    val percent = if (task.status == TransferStatus.COMPLETED) 100 else (rawProgress * 100).toInt()
 
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
+    NexoBentoCard(
+        cornerRadius = 18.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -209,30 +267,39 @@ private fun TransferTaskCard(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(categoryPastelColor(category)),
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(categoryContainerColor(category)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = categoryIcon(category),
                         contentDescription = null,
-                        tint = categoryTintColor(category)
+                        tint = categoryAccentColor(category),
+                        modifier = Modifier.size(24.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (task.type == TransferType.UPLOAD) {
-                                Icons.Outlined.ArrowUpward
-                            } else {
-                                Icons.Outlined.ArrowDownward
-                            },
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (task.type == TransferType.UPLOAD) {
+                                    Icons.Outlined.ArrowUpward
+                                } else {
+                                    Icons.Outlined.ArrowDownward
+                                },
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = task.fileName,
                             style = MaterialTheme.typography.bodyMedium,
@@ -241,7 +308,7 @@ private fun TransferTaskCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     val subtitle = when (task.status) {
                         TransferStatus.QUEUED -> stringResource(R.string.transfer_queued)
                         TransferStatus.PAUSED -> stringResource(R.string.transfer_paused)
@@ -255,7 +322,8 @@ private fun TransferTaskCard(
                     }
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 11.sp,
                         color = if (task.status == TransferStatus.FAILED) NexoColors.ErrorRed else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -266,7 +334,7 @@ private fun TransferTaskCard(
                     TransferStatus.COMPLETED -> {
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(32.dp)
                                 .clip(CircleShape)
                                 .background(NexoColors.SuccessGreen),
                             contentAlignment = Alignment.Center
@@ -280,21 +348,25 @@ private fun TransferTaskCard(
                         }
                     }
                     TransferStatus.RUNNING -> {
-                        IconButton(onClick = onPause, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Outlined.PauseCircle, contentDescription = null)
+                        IconButton(onClick = onPause, modifier = Modifier.size(40.dp)) {
+                            Icon(
+                                Icons.Outlined.PauseCircle,
+                                contentDescription = stringResource(R.string.transfer_paused),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                     TransferStatus.QUEUED -> {
-                        IconButton(onClick = onCancel, modifier = Modifier.size(36.dp)) {
+                        IconButton(onClick = onCancel, modifier = Modifier.size(40.dp)) {
                             Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.cancel))
                         }
                     }
                     TransferStatus.PAUSED, TransferStatus.FAILED, TransferStatus.CANCELLED -> {
                         Row {
-                            IconButton(onClick = onResumeOrRetry, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = onResumeOrRetry, modifier = Modifier.size(40.dp)) {
                                 Icon(Icons.Outlined.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             }
-                            IconButton(onClick = onCancel, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = onCancel, modifier = Modifier.size(40.dp)) {
                                 Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.cancel))
                             }
                         }
@@ -303,22 +375,28 @@ private fun TransferTaskCard(
             }
 
             if (task.status == TransferStatus.RUNNING || task.status == TransferStatus.COMPLETED || task.status == TransferStatus.FAILED) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     LinearProgressIndicator(
-                        progress = { if (task.status == TransferStatus.COMPLETED) 1f else progress },
-                        color = if (task.status == TransferStatus.FAILED) NexoColors.ErrorRed else MaterialTheme.colorScheme.primary,
+                        progress = { animatedProgress },
+                        color = when (task.status) {
+                            TransferStatus.FAILED -> NexoColors.ErrorRed
+                            TransferStatus.COMPLETED -> NexoColors.SuccessGreen
+                            else -> MaterialTheme.colorScheme.primary
+                        },
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier
                             .weight(1f)
-                            .height(6.dp)
+                            .height(7.dp)
                             .clip(CircleShape)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "$percent%",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium
+                        fontFamily = MonoFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
