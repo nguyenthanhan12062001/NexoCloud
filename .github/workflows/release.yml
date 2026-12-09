@@ -1,0 +1,115 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel (stable or beta)"
+        required: true
+        type: choice
+        default: "beta"
+        options:
+          - beta
+          - stable
+
+concurrency:
+  group: nexocloud-release-${{ inputs.channel }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    uses: ./.github/workflows/validation.yml
+    with:
+      channel: ${{ inputs.channel }}
+      verify_tags: false
+
+  check_tag_uniqueness:
+    needs: validate
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tagcheck.outputs.tag }}
+      version_name: ${{ steps.tagcheck.outputs.version_name }}
+      version_code: ${{ steps.tagcheck.outputs.version_code }}
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Verify target release tag does not already exist
+        id: tagcheck
+        env:
+          CH: ${{ inputs.channel }}
+        run: |
+          TAG=$(python3 -c "import json,os; d=json.load(open('version.json')); print(d[os.environ['CH']]['tag'])")
+          VNAME=$(python3 -c "import json,os; d=json.load(open('version.json')); print(d[os.environ['CH']]['versionName'])")
+          VCODE=$(python3 -c "import json,os; d=json.load(open('version.json')); print(d[os.environ['CH']]['versionCode'])")
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "ERROR: Tag '${TAG}' already exists. Bump versionCode/versionName in version.json before releasing."
+            exit 1
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VNAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VCODE}" >> "$GITHUB_OUTPUT"
+
+  build_release:
+    needs: check_tag_uniqueness
+    uses: ./.github/workflows/build.yml
+    with:
+      channel: ${{ inputs.channel }}
+      build_type: "release"
+    secrets:
+      API_ID: ${{ secrets.API_ID }}
+      API_HASH: ${{ secrets.API_HASH }}
+      RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+      RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+      RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+      RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+
+  publish_release:
+    needs: [ check_tag_uniqueness, build_release ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: nexocloud-${{ inputs.channel }}-release-${{ needs.check_tag_uniqueness.outputs.version_name }}
+          path: dist/
+
+      - name: Extract release notes for channel
+        id: notes
+        env:
+          CH: ${{ inputs.channel }}
+        run: |
+          python3 - <<'EOF' > release_notes.md
+          import json, os
+          d = json.load(open("version.json", "r", encoding="utf-8"))
+          ch = os.environ["CH"]
+          entry = d[ch]
+          print(f"## NexoCloud {entry['versionName']} (code {entry['versionCode']}) [{ch.upper()}]")
+          print()
+          print(entry.get("releaseNotes", ""))
+          EOF
+
+      - name: Create GitHub Release (Stable=latest, Beta=prerelease)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.check_tag_uniqueness.outputs.tag }}
+          name: "NexoCloud ${{ needs.check_tag_uniqueness.outputs.version_name }} (${{ inputs.channel }})"
+          body_path: release_notes.md
+          prerelease: ${{ inputs.channel == 'beta' }}
+          make_latest: ${{ inputs.channel == 'stable' }}
+          files: |
+            dist/**/*.apk
+            dist/**/*.aab
+            dist/build-provenance.json

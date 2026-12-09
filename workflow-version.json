@@ -1,0 +1,27 @@
+{
+  "workflowVersion": "1.0.0",
+  "tagPrefix": "workflow-v",
+  "schemaVersion": 1,
+  "trackedPaths": [
+    ".github/workflows/",
+    ".github/actions/",
+    ".github/scripts/",
+    "gradle/versioning.gradle.kts",
+    "workflow-version.json"
+  ],
+  "changeClassification": {
+    "patch": "Bug fixes or minor YAML/script adjustments without changing inputs, outputs, or job contracts",
+    "minor": "Backward-compatible additions of jobs, checks, or optional inputs",
+    "major": "Breaking workflow changes altering triggers, required secrets, job contracts, inputs, or outputs"
+  },
+  "milestones": [
+    {
+      "workflowVersion": "1.0.0",
+      "tag": "workflow-v1.0.0",
+      "changeType": "major",
+      "date": "2026-12-09",
+      "summary": "Initial modular GitHub Actions lifecycle: validation, CI, build, stable/beta release, workflow governance, and provenance metadata.",
+      "breakingChanges": []
+    }
+  ]
+}

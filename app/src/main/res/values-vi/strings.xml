@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NexoCloud</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_files">Files</string>
+    <string name="nav_transfers">Transfers</string>
+    <string name="nav_settings">Cài đặt</string>
+
+    <string name="home_greeting">Xin chào!</string>
+    <string name="home_subtitle">Khám phá thư viện của bạn</string>
+    <string name="storage_used_label">Dung lượng đã sử dụng</string>
+    <string name="storage_total_files">Tổng: %1$d file</string>
+    <string name="browse_by_type">Truy cập nhanh</string>
+    <string name="recent_files">File gần đây</string>
+    <string name="recent_activity">Hoạt động gần đây</string>
+    <string name="see_all">Xem tất cả</string>
+    <string name="connect_telegram_banner_title">Chưa kết nối Telegram</string>
+    <string name="connect_telegram_banner_desc">Kết nối tài khoản trong Cài đặt để đồng bộ và lưu trữ tệp lên Cloud.</string>
+    <string name="open_settings">Mở Cài đặt</string>
+
+    <string name="cat_all">Tất cả</string>
+    <string name="cat_photos">Ảnh</string>
+    <string name="cat_videos">Video</string>
+    <string name="cat_documents">Tài liệu</string>
+    <string name="cat_audio">Âm thanh</string>
+    <string name="cat_archives">Lưu trữ</string>
+
+    <string name="files_title">Files</string>
+    <string name="search_library_hint">Tìm kiếm trong thư viện…</string>
+    <string name="sort_newest">Mới nhất</string>
+    <string name="sort_oldest">Cũ nhất</string>
+    <string name="sort_name">Tên A-Z</string>
+    <string name="sort_size">Lớn nhất</string>
+    <string name="folders_section">Thư mục</string>
+    <string name="files_section">Tệp tin</string>
+    <string name="folder_item_count">%1$d mục</string>
+    <string name="new_folder">Thư mục mới</string>
+    <string name="folder_name_hint">Tên thư mục</string>
+    <string name="create">Tạo</string>
+    <string name="rename">Đổi tên</string>
+    <string name="move">Di chuyển</string>
+    <string name="favorite">Yêu thích</string>
+    <string name="unfavorite">Bỏ yêu thích</string>
+    <string name="delete">Xóa</string>
+    <string name="cancel">Hủy</string>
+    <string name="save">Lưu</string>
+    <string name="selected_count">Đã chọn %1$d</string>
+    <string name="empty_library_title">Thư viện đang trống</string>
+    <string name="empty_library_desc">Chạm nút + để tải ảnh, video hoặc tài liệu lên Telegram Cloud của bạn.</string>
+    <string name="status_missing_source">Mất nguồn</string>
+    <string name="status_offline_ready">Đã lưu máy</string>
+
+    <string name="upload_sheet_title">Tải lên Cloud</string>
+    <string name="upload_pick_media">Ảnh &amp; Video</string>
+    <string name="upload_pick_documents">Mọi loại tệp / Tài liệu</string>
+    <string name="upload_selected_summary">%1$d tệp • %2$s</string>
+    <string name="upload_target_folder">Thư mục đích</string>
+    <string name="upload_root_folder">Thư mục gốc</string>
+    <string name="upload_delete_original">Xóa file gốc trên thiết bị sau khi tải lên xong</string>
+    <string name="upload_delete_original_note">Chỉ xóa sau khi Telegram xác nhận nhận tệp và lưu xong metadata.</string>
+    <string name="start_upload">Bắt đầu tải lên</string>
+
+    <string name="delete_dialog_title">Xóa %1$s?</string>
+    <string name="delete_dialog_desc">Chọn xóa bản lưu trên thiết bị hay xóa luôn tin nhắn gốc khỏi Telegram Cloud.</string>
+    <string name="delete_on_device">Xóa ở thiết bị</string>
+    <string name="delete_on_cloud">Xóa ở cloud</string>
+
+    <string name="preview_download">Tải xuống</string>
+    <string name="preview_share">Chia sẻ</string>
+    <string name="preview_move">Di chuyển</string>
+    <string name="preview_more">Khác</string>
+    <string name="preview_uploaded_date">Ngày tải: %1$s</string>
+    <string name="preview_not_supported">Không hỗ trợ xem trước định dạng này</string>
+    <string name="preview_loading_cloud">Đang tải bản xem trước từ Telegram…</string>
+    <string name="preview_source_missing_error">Tin nhắn gốc trên Telegram đã bị xóa hoặc không truy cập được.</string>
+
+    <string name="transfers_title">Transfers</string>
+    <string name="transfers_active">Đang hoạt động (%1$d)</string>
+    <string name="transfers_completed">Hoàn thành (%1$d)</string>
+    <string name="transfers_failed">Thất bại (%1$d)</string>
+    <string name="transfer_queued">Đang chờ…</string>
+    <string name="transfer_paused">Đã tạm dừng</string>
+    <string name="transfer_clear_done">Dọn đã xong</string>
+    <string name="transfers_empty_title">Chưa có tác vụ truyền tải</string>
+    <string name="transfers_empty_desc">Tiến trình tải lên và tải xuống theo thời gian thực sẽ hiển thị tại đây.</string>
+
+    <string name="settings_title">Cài đặt</string>
+    <string name="telegram_account_title">Tài khoản Telegram</string>
+    <string name="telegram_connected_status">Đã kết nối • %1$s</string>
+    <string name="telegram_disconnected_status">Chưa kết nối • Chạm để đăng nhập</string>
+    <string name="telegram_missing_keys">Chưa cấu hình API_ID / API_HASH trong Secrets</string>
+    <string name="storage_peer_label">Nguồn lưu trữ (Peer)</string>
+    <string name="peer_saved_messages">Saved Messages</string>
+    <string name="peer_private_channel">Private Channel</string>
+    <string name="sync_now">Đồng bộ ngay</string>
+    <string name="backup_restore_section">Sao lưu cấu trúc thư viện</string>
+    <string name="backup_to_saved">Sao lưu thư mục &amp; tên lên Saved Messages</string>
+    <string name="restore_from_saved">Khôi phục metadata từ Saved Messages</string>
+    <string name="export_json">Xuất file sao lưu JSON</string>
+    <string name="import_json">Nhập file sao lưu JSON</string>
+
+    <string name="section_storage">Dung lượng &amp; Bộ nhớ</string>
+    <string name="clear_cache">Xóa bộ nhớ đệm</string>
+    <string name="download_folder">Thư mục tải xuống</string>
+    <string name="thumbnail_cache">Thumbnail Cache</string>
+
+    <string name="section_appearance">Giao diện</string>
+    <string name="theme_label">Chủ đề</string>
+    <string name="theme_light">Sáng</string>
+    <string name="theme_dark">Tối</string>
+    <string name="theme_system">Theo hệ thống</string>
+    <string name="grid_size_label">Kích thước lưới</string>
+    <string name="grid_auto">Tự động</string>
+    <string name="grid_compact">Thu gọn</string>
+    <string name="grid_large">Lớn</string>
+    <string name="language_label">Ngôn ngữ</string>
+    <string name="language_system">Theo hệ thống</string>
+
+    <string name="section_other">Tùy chọn khác</string>
+    <string name="pref_background">Chạy nền khi tắt màn hình</string>
+    <string name="pref_notifications">Thông báo</string>
+    <string name="pref_auto_download">Tự động tải xuống</string>
+    <string name="pref_confirm_delete">Xác nhận trước khi xóa</string>
+
+    <string name="section_about">Thông tin</string>
+    <string name="about_version">Phiên bản</string>
+    <string name="about_author_label">Tác giả</string>
+    <string name="about_author_name">Nguyen Thanh An</string>
+    <string name="about_app_action">Giới thiệu ứng dụng</string>
+    <string name="about_description">NexoCloud biến tài khoản Telegram cá nhân thành thư viện đám mây trực quan và riêng tư. Cấu trúc thư mục ảo, tên hiển thị, mục yêu thích và mốc đồng bộ được quản lý cục bộ qua Room trong khi dữ liệu gốc lưu an toàn trên Telegram MTProto.</string>
+    <string name="replay_tutorial">Xem lại hướng dẫn sử dụng</string>
+
+    <string name="auth_title">Kết nối Telegram</string>
+    <string name="auth_phone_hint">Số điện thoại (VD: +84901234567)</string>
+    <string name="auth_code_hint">Mã xác thực (OTP)</string>
+    <string name="auth_password_hint">Mật khẩu 2FA</string>
+    <string name="auth_send_code">Gửi mã</string>
+    <string name="auth_verify">Xác nhận</string>
+    <string name="auth_logout">Đăng xuất Telegram</string>
+    <string name="auth_credentials_warning">Hãy cấu hình API_ID và API_HASH trong AI Studio Secrets hoặc GitHub Secrets trước khi đăng nhập.</string>
+
+    <string name="onboarding_skip">Bỏ qua</string>
+    <string name="onboarding_next">Tiếp tục</string>
+    <string name="onboarding_start">Bắt đầu khám phá</string>
+    <string name="onboarding_1_title">Thư viện đám mây cá nhân</string>
+    <string name="onboarding_1_desc">Lưu ảnh, video và tài liệu ngay trên tài khoản Telegram cá nhân gọn gàng, không lẫn vào tin nhắn chat.</string>
+    <string name="onboarding_2_title">Thư mục ảo &amp; Định danh an toàn</string>
+    <string name="onboarding_2_desc">Tạo thư mục, đổi tên hiển thị và đánh dấu yêu thích cục bộ mà vẫn giữ liên kết gốc bất biến trên Telegram.</string>
+    <string name="onboarding_3_title">Riêng tư &amp; Dễ dàng khôi phục</string>
+    <string name="onboarding_3_desc">Chuyển đổi linh hoạt giữa Saved Messages và Private Channel, đồng thời sao lưu cấu trúc thư mục bất kỳ lúc nào.</string>
+
+    <string name="discovery_got_it">Đã hiểu</string>
+    <string name="discovery_step_home">Chạm vào đây để chuyển đổi nhanh giữa Saved Messages hoặc Private Channel và theo dõi dung lượng của từng nguồn.</string>
+    <string name="discovery_step_files">Duyệt thư mục ảo, lọc theo loại tệp hoặc nhấn + để tải lên và tùy chọn xóa bản gốc trên máy.</string>
+    <string name="discovery_step_transfers">Theo dõi tốc độ tải lên/xuống trực tiếp, tạm dừng, tiếp tục hoặc thử lại khi gặp lỗi.</string>
+    <string name="discovery_step_settings">Kết nối tài khoản Telegram bất cứ lúc nào tại đây, tùy chỉnh ngôn ngữ và sao lưu metadata thư viện.</string>
+</resources>

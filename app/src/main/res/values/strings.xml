@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NexoCloud</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_files">Files</string>
+    <string name="nav_transfers">Transfers</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Home -->
+    <string name="home_greeting">Hello!</string>
+    <string name="home_subtitle">Explore your cloud library</string>
+    <string name="storage_used_label">Storage used</string>
+    <string name="storage_total_files">Total: %1$d files</string>
+    <string name="browse_by_type">Quick access</string>
+    <string name="recent_files">Recent files</string>
+    <string name="recent_activity">Recent activity</string>
+    <string name="see_all">See all</string>
+    <string name="connect_telegram_banner_title">Telegram not connected</string>
+    <string name="connect_telegram_banner_desc">Connect your account in Settings to sync and store files.</string>
+    <string name="open_settings">Open Settings</string>
+
+    <!-- Categories -->
+    <string name="cat_all">All</string>
+    <string name="cat_photos">Photos</string>
+    <string name="cat_videos">Videos</string>
+    <string name="cat_documents">Docs</string>
+    <string name="cat_audio">Audio</string>
+    <string name="cat_archives">Archives</string>
+
+    <!-- Files -->
+    <string name="files_title">Files</string>
+    <string name="search_library_hint">Search in library…</string>
+    <string name="sort_newest">Newest</string>
+    <string name="sort_oldest">Oldest</string>
+    <string name="sort_name">Name A-Z</string>
+    <string name="sort_size">Largest</string>
+    <string name="folders_section">Folders</string>
+    <string name="files_section">Files</string>
+    <string name="folder_item_count">%1$d items</string>
+    <string name="new_folder">New folder</string>
+    <string name="folder_name_hint">Folder name</string>
+    <string name="create">Create</string>
+    <string name="rename">Rename</string>
+    <string name="move">Move</string>
+    <string name="favorite">Favorite</string>
+    <string name="unfavorite">Remove favorite</string>
+    <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="selected_count">%1$d selected</string>
+    <string name="empty_library_title">Your library is empty</string>
+    <string name="empty_library_desc">Tap + to upload photos, videos, or documents to your Telegram cloud.</string>
+    <string name="status_missing_source">Source missing</string>
+    <string name="status_offline_ready">Saved offline</string>
+
+    <!-- Upload Sheet -->
+    <string name="upload_sheet_title">Upload to Cloud</string>
+    <string name="upload_pick_media">Photos &amp; Videos</string>
+    <string name="upload_pick_documents">Any File / Document</string>
+    <string name="upload_selected_summary">%1$d file(s) • %2$s</string>
+    <string name="upload_target_folder">Destination folder</string>
+    <string name="upload_root_folder">Library root</string>
+    <string name="upload_delete_original">Delete original file on device after upload completes</string>
+    <string name="upload_delete_original_note">Only removed after Telegram confirms delivery and metadata is saved.</string>
+    <string name="start_upload">Start upload</string>
+
+    <!-- Delete 3-choice dialog -->
+    <string name="delete_dialog_title">Delete %1$s?</string>
+    <string name="delete_dialog_desc">Choose whether to remove only the local copy on this device or also delete the original message from Telegram Cloud.</string>
+    <string name="delete_on_device">Delete on device</string>
+    <string name="delete_on_cloud">Delete on cloud</string>
+
+    <!-- Preview -->
+    <string name="preview_download">Download</string>
+    <string name="preview_share">Share</string>
+    <string name="preview_move">Move</string>
+    <string name="preview_more">More</string>
+    <string name="preview_uploaded_date">Uploaded: %1$s</string>
+    <string name="preview_not_supported">Preview unavailable for this file format</string>
+    <string name="preview_loading_cloud">Fetching preview from Telegram…</string>
+    <string name="preview_source_missing_error">Original Telegram message was deleted or inaccessible.</string>
+
+    <!-- Transfers -->
+    <string name="transfers_title">Transfers</string>
+    <string name="transfers_active">Active (%1$d)</string>
+    <string name="transfers_completed">Completed (%1$d)</string>
+    <string name="transfers_failed">Failed (%1$d)</string>
+    <string name="transfer_queued">Waiting…</string>
+    <string name="transfer_paused">Paused</string>
+    <string name="transfer_clear_done">Clear finished</string>
+    <string name="transfers_empty_title">No transfers right now</string>
+    <string name="transfers_empty_desc">Uploads and downloads will appear here with real-time speed.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="telegram_account_title">Telegram Account</string>
+    <string name="telegram_connected_status">Connected • %1$s</string>
+    <string name="telegram_disconnected_status">Not connected • Tap to sign in</string>
+    <string name="telegram_missing_keys">API_ID / API_HASH not configured in build secrets</string>
+    <string name="storage_peer_label">Storage Peer</string>
+    <string name="peer_saved_messages">Saved Messages</string>
+    <string name="peer_private_channel">Private Channel</string>
+    <string name="sync_now">Sync now</string>
+    <string name="backup_restore_section">Metadata Backup</string>
+    <string name="backup_to_saved">Backup folders &amp; names to Saved Messages</string>
+    <string name="restore_from_saved">Restore metadata from Saved Messages</string>
+    <string name="export_json">Export backup JSON</string>
+    <string name="import_json">Import backup JSON</string>
+
+    <string name="section_storage">Storage &amp; Cache</string>
+    <string name="clear_cache">Clear cache</string>
+    <string name="download_folder">Download folder</string>
+    <string name="thumbnail_cache">Thumbnail cache</string>
+
+    <string name="section_appearance">Appearance</string>
+    <string name="theme_label">Theme</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_system">System</string>
+    <string name="grid_size_label">Grid size</string>
+    <string name="grid_auto">Auto</string>
+    <string name="grid_compact">Compact</string>
+    <string name="grid_large">Large</string>
+    <string name="language_label">Language</string>
+    <string name="language_system">System default</string>
+
+    <string name="section_other">Preferences</string>
+    <string name="pref_background">Run transfers in background</string>
+    <string name="pref_notifications">Notifications</string>
+    <string name="pref_auto_download">Auto-download previews</string>
+    <string name="pref_confirm_delete">Confirm before deleting</string>
+
+    <string name="section_about">About</string>
+    <string name="about_version">Version</string>
+    <string name="about_author_label">Author</string>
+    <string name="about_author_name">Nguyen Thanh An</string>
+    <string name="about_app_action">About NexoCloud</string>
+    <string name="about_description">NexoCloud turns your personal Telegram account into a private, visual-first cloud library. Virtual folders, custom display names, favorites, and sync checkpoints are managed locally with Room while original media stays encrypted on Telegram MTProto.</string>
+    <string name="replay_tutorial">Replay onboarding &amp; guide</string>
+
+    <!-- Telegram Auth Dialog/Sheet -->
+    <string name="auth_title">Connect Telegram</string>
+    <string name="auth_phone_hint">Phone number (e.g. +84901234567)</string>
+    <string name="auth_code_hint">Verification code (OTP)</string>
+    <string name="auth_password_hint">2FA Cloud password</string>
+    <string name="auth_send_code">Send code</string>
+    <string name="auth_verify">Verify</string>
+    <string name="auth_logout">Sign out of Telegram</string>
+    <string name="auth_credentials_warning">Configure API_ID and API_HASH in AI Studio Secrets or GitHub Secrets before signing in.</string>
+
+    <!-- Onboarding & Feature Discovery -->
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_start">Explore NexoCloud</string>
+    <string name="onboarding_1_title">Your Personal Cloud Library</string>
+    <string name="onboarding_1_desc">Store photos, videos, and documents on your personal Telegram account without cluttering your chats.</string>
+    <string name="onboarding_2_title">Virtual Folders &amp; Safe Naming</string>
+    <string name="onboarding_2_desc">Organize folders, rename files, and mark favorites locally while keeping original Telegram media links immutable.</string>
+    <string name="onboarding_3_title">Private &amp; Always Recoverable</string>
+    <string name="onboarding_3_desc">Switch seamlessly between Saved Messages and Private Channels, and back up your folder tree anytime.</string>
+
+    <string name="discovery_got_it">Got it</string>
+    <string name="discovery_step_home">Switch between Saved Messages or Private Channels and monitor indexed storage right here.</string>
+    <string name="discovery_step_files">Browse virtual folders, filter by file type, or tap + to upload and optionally clean up device originals.</string>
+    <string name="discovery_step_transfers">Track live upload and download speeds, pause, resume, or retry failed transfers.</string>
+    <string name="discovery_step_settings">Connect your Telegram account whenever ready, customize language, and back up your library metadata.</string>
+</resources>

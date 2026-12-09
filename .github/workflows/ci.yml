@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    uses: ./.github/workflows/validation.yml
+    with:
+      channel: "stable"
+      verify_tags: false
+
+  build_debug:
+    needs: validate
+    uses: ./.github/workflows/build.yml
+    with:
+      channel: "stable"
+      build_type: "debug"
+    secrets:
+      API_ID: ${{ secrets.API_ID }}
+      API_HASH: ${{ secrets.API_HASH }}

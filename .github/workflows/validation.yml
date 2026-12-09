@@ -1,0 +1,43 @@
+name: Validation
+
+on:
+  workflow_call:
+    inputs:
+      channel:
+        required: false
+        type: string
+        default: "stable"
+      verify_tags:
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  validate_versioning_and_workflows:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Validate workflow YAML, dependencies, and governance metadata
+        env:
+          WORKFLOW_COMPARE_BASE: ${{ github.event.pull_request.base.sha || '' }}
+        run: python3 .github/scripts/validate_workflows.py
+
+      - name: Setup Android environment
+        uses: ./.github/actions/setup-android-env
+
+      - name: Validate version.json against Git history
+        env:
+          CI: "true"
+          VERSION_CHANNEL: ${{ inputs.channel || 'stable' }}
+          VERIFY_RELEASE_TAGS: ${{ inputs.verify_tags }}
+        run: ./gradlew validateVersionHistory validateWorkflowGovernance generateChangelog -PstrictGitValidation=true

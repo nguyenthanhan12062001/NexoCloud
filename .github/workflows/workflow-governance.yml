@@ -1,0 +1,51 @@
+name: Workflow Governance
+
+on:
+  push:
+    paths:
+      - ".github/**"
+      - "workflow-version.json"
+      - "gradle/versioning.gradle.kts"
+  workflow_dispatch:
+    inputs:
+      create_workflow_tag:
+        description: "Tag current workflow-version.json milestone (workflow-vX.Y.Z)"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: workflow-governance-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  govern:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Validate workflow integrity and compare against previous commit
+        env:
+          WORKFLOW_COMPARE_BASE: ${{ github.event.before || 'HEAD~1' }}
+        run: |
+          python3 .github/scripts/validate_workflows.py
+
+      - name: Tag workflow milestone independently (never touches app tags)
+        if: github.event_name == 'workflow_dispatch' && inputs.create_workflow_tag == true
+        run: |
+          WF_TAG=$(python3 -c "import json; d=json.load(open('workflow-version.json')); print(d['tagPrefix'] + d['workflowVersion'])")
+          if git rev-parse -q --verify "refs/tags/${WF_TAG}" >/dev/null; then
+            echo "ERROR: Workflow tag '${WF_TAG}' already exists."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a "$WF_TAG" -m "CI/CD Workflow milestone $WF_TAG"
+          git push origin "$WF_TAG"
