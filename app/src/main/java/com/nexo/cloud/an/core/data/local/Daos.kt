@@ -172,6 +172,15 @@ interface TransferDao {
     @Query("DELETE FROM transfer_tasks WHERE taskId = :taskId")
     suspend fun deleteById(taskId: String)
 
+    @Query("DELETE FROM transfer_tasks WHERE status IN ('QUEUED', 'PAUSED')")
+    suspend fun clearActive()
+
+    @Query("DELETE FROM transfer_tasks WHERE status = 'COMPLETED'")
+    suspend fun clearCompleted()
+
+    @Query("DELETE FROM transfer_tasks WHERE status IN ('FAILED', 'CANCELLED')")
+    suspend fun clearFailed()
+
     @Query("DELETE FROM transfer_tasks WHERE status IN ('COMPLETED', 'CANCELLED')")
     suspend fun clearFinished()
 }

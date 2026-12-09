@@ -593,6 +593,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun pauseTransfer(taskId: String) = transferManager.pauseTask(taskId)
     fun resumeOrRetryTransfer(taskId: String) = transferManager.resumeOrRetryTask(taskId)
     fun cancelTransfer(taskId: String) = transferManager.cancelTask(taskId)
+    fun clearActiveTransfers() = viewModelScope.launch { transferManager.clearActiveTasks() }
+    fun clearCompletedTransfers() = viewModelScope.launch { transferManager.clearCompletedTasks() }
+    fun clearFailedTransfers() = viewModelScope.launch { transferManager.clearFailedTasks() }
     fun clearFinishedTransfers() = viewModelScope.launch { transferManager.clearFinishedTasks() }
 
     fun createFolder(name: String, colorKey: String = "blue", isVault: Boolean = false) {

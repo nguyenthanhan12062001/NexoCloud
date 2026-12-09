@@ -47,6 +47,9 @@ fun TransfersScreen(
     onPause: (String) -> Unit,
     onResumeOrRetry: (String) -> Unit,
     onCancel: (String) -> Unit,
+    onClearActive: () -> Unit,
+    onClearCompleted: () -> Unit,
+    onClearFailed: () -> Unit,
     onClearFinished: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -81,9 +84,20 @@ fun TransfersScreen(
                 style = MaterialTheme.typography.headlineLarge,
                 modifier = Modifier.weight(1f)
             )
-            if (completedList.isNotEmpty() || failedList.isNotEmpty()) {
+            val showClearButton = when (selectedTab) {
+                0 -> activeList.isNotEmpty()
+                1 -> completedList.isNotEmpty()
+                else -> failedList.isNotEmpty()
+            }
+            if (showClearButton) {
                 FilledTonalButton(
-                    onClick = onClearFinished,
+                    onClick = {
+                        when (selectedTab) {
+                            0 -> onClearActive()
+                            1 -> onClearCompleted()
+                            else -> onClearFailed()
+                        }
+                    },
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier.testTag("transfers_clear_button")
@@ -95,7 +109,11 @@ fun TransfersScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = stringResource(R.string.transfer_clear_done),
+                        text = when (selectedTab) {
+                            0 -> "Dọn chờ/tạm dừng"
+                            1 -> stringResource(R.string.transfer_clear_done)
+                            else -> "Dọn lỗi/huỷ"
+                        },
                         style = MaterialTheme.typography.labelMedium
                     )
                 }

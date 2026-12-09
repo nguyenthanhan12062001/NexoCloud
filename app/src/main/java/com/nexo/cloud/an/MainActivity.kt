@@ -520,7 +520,10 @@ class MainActivity : AppCompatActivity() {
                                         onPause = { vm.pauseTransfer(it) },
                                         onResumeOrRetry = { vm.resumeOrRetryTransfer(it) },
                                         onCancel = { vm.cancelTransfer(it) },
-                                        onClearFinished = { vm.clearFinishedTransfers() }
+                                         onClearActive = { vm.clearActiveTransfers() },
+                                         onClearCompleted = { vm.clearCompletedTransfers() },
+                                         onClearFailed = { vm.clearFailedTransfers() },
+                                         onClearFinished = { vm.clearFinishedTransfers() }
                                     )
                                 }
                                 composable<NexoRoute.Settings> {

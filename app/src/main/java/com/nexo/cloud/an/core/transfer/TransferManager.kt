@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -112,54 +113,58 @@ class TransferManager(
         val effectiveLimit = maxUploadFileSizeBytes.coerceIn(10L * 1024L * 1024L, TELEGRAM_MAX_FILE_BYTES)
         var skippedDuplicates = 0
         var rejectedOversize = 0
-        for (uri in uris) {
-            val meta = resolveUriMetadata(uri)
-            if (meta.sizeBytes > effectiveLimit) {
-                rejectedOversize++
-                continue
-            }
-            val taskId = UUID.randomUUID().toString()
-            val stagingFile = copyUriToStaging(uri, taskId, meta.fileName)
-            if (stagingFile != null && stagingFile.length() > effectiveLimit) {
-                stagingFile.delete()
-                rejectedOversize++
-                continue
-            }
-            val sha256 = stagingFile?.let { HashUtils.sha256File(it) }
-            if (skipDuplicates && sha256 != null && fileDao.findBySha256(peerId, sha256).isNotEmpty()) {
-                stagingFile.delete()
-                skippedDuplicates++
-                continue
-            }
-            val actualSize = if (meta.sizeBytes > 0L) meta.sizeBytes else (stagingFile?.length() ?: 0L)
-            val now = System.currentTimeMillis()
-            val task = TransferTaskEntity(
-                taskId = taskId,
-                type = TransferType.UPLOAD,
-                clientFileId = null,
-                telegramPeerId = peerId,
-                telegramMessageId = 0L,
-                telegramFileId = 0,
-                fileName = meta.fileName,
-                mimeType = meta.mimeType,
-                folderId = folderId,
-                sourceUriString = uri.toString(),
-                stagingFilePath = stagingFile?.absolutePath,
-                deleteOriginalAfterUpload = deleteOriginalAfterUpload,
-                status = if (stagingFile != null) TransferStatus.QUEUED else TransferStatus.FAILED,
-                bytesTransferred = 0L,
-                totalBytes = actualSize,
-                speedBytesPerSec = 0L,
-                errorMessage = if (stagingFile == null) "Unable to read source file" else null,
-                createdAt = now,
-                updatedAt = now,
-                sha256 = sha256
-            )
-            transferDao.upsert(task)
-            if (stagingFile != null) {
-                launchUploadJob(taskId)
+
+        withContext(Dispatchers.IO) {
+            for (uri in uris) {
+                val meta = resolveUriMetadata(uri)
+                if (meta.sizeBytes > effectiveLimit) {
+                    rejectedOversize++
+                    continue
+                }
+                val taskId = UUID.randomUUID().toString()
+                val stagingFile = copyUriToStaging(uri, taskId, meta.fileName)
+                if (stagingFile != null && stagingFile.length() > effectiveLimit) {
+                    stagingFile.delete()
+                    rejectedOversize++
+                    continue
+                }
+                val sha256 = stagingFile?.let { HashUtils.sha256File(it) }
+                if (skipDuplicates && sha256 != null && fileDao.findBySha256(peerId, sha256).isNotEmpty()) {
+                    stagingFile.delete()
+                    skippedDuplicates++
+                    continue
+                }
+                val actualSize = if (meta.sizeBytes > 0L) meta.sizeBytes else (stagingFile?.length() ?: 0L)
+                val now = System.currentTimeMillis()
+                val task = TransferTaskEntity(
+                    taskId = taskId,
+                    type = TransferType.UPLOAD,
+                    clientFileId = null,
+                    telegramPeerId = peerId,
+                    telegramMessageId = 0L,
+                    telegramFileId = 0,
+                    fileName = meta.fileName,
+                    mimeType = meta.mimeType,
+                    folderId = folderId,
+                    sourceUriString = uri.toString(),
+                    stagingFilePath = stagingFile?.absolutePath,
+                    deleteOriginalAfterUpload = deleteOriginalAfterUpload,
+                    status = if (stagingFile != null) TransferStatus.QUEUED else TransferStatus.FAILED,
+                    bytesTransferred = 0L,
+                    totalBytes = actualSize,
+                    speedBytesPerSec = 0L,
+                    errorMessage = if (stagingFile == null) "Unable to read source file" else null,
+                    createdAt = now,
+                    updatedAt = now,
+                    sha256 = sha256
+                )
+                transferDao.upsert(task)
+                if (stagingFile != null) {
+                    launchUploadJob(taskId)
+                }
             }
         }
+
         if (skippedDuplicates > 0) {
             _notices.emit(TransferUserNotice.Info("Skipped $skippedDuplicates duplicate file(s)"))
         }
@@ -268,6 +273,18 @@ class TransferManager(
         }
     }
 
+    suspend fun clearActiveTasks() {
+        transferDao.clearActive()
+    }
+
+    suspend fun clearCompletedTasks() {
+        transferDao.clearCompleted()
+    }
+
+    suspend fun clearFailedTasks() {
+        transferDao.clearFailed()
+    }
+
     suspend fun clearFinishedTasks() {
         transferDao.clearFinished()
     }
@@ -275,123 +292,138 @@ class TransferManager(
     private fun launchUploadJob(taskId: String) {
         val job = scope.launch {
             concurrencyLimit.withPermit {
-                val task = transferDao.getById(taskId) ?: return@withPermit
-                if (task.status == TransferStatus.CANCELLED || task.status == TransferStatus.PAUSED) {
-                    return@withPermit
-                }
-                val stagingPath = task.stagingFilePath
-                if (stagingPath.isNullOrBlank() || !File(stagingPath).exists()) {
-                    transferDao.updateProgress(
-                        taskId, TransferStatus.FAILED, 0L, task.totalBytes, 0L,
-                        "Staged file missing", System.currentTimeMillis()
-                    )
-                    return@withPermit
-                }
-
-                transferDao.updateProgress(
-                    taskId, TransferStatus.RUNNING, 0L, task.totalBytes, 0L, null, System.currentTimeMillis()
-                )
-
-                val newClientFileId = UUID.randomUUID().toString()
-                val localThumb = ThumbnailHelper.generateThumbnailJpeg(
-                    context = context,
-                    sourceFile = File(stagingPath),
-                    mimeType = task.mimeType,
-                    fileName = task.fileName,
-                    cacheKey = newClientFileId
-                )
-
-                val uploadResult = gateway.uploadMediaToPeer(
-                    peerId = task.telegramPeerId,
-                    localPath = stagingPath,
-                    fileName = task.fileName,
-                    mimeType = task.mimeType,
-                    thumbPath = localThumb?.path,
-                    thumbWidth = localThumb?.width,
-                    thumbHeight = localThumb?.height,
-                    durationSec = localThumb?.durationSec,
-                    onTdFileAssigned = { tdFileId ->
-                        scope.launch {
-                            transferDao.updateTelegramFileId(taskId, tdFileId, System.currentTimeMillis())
-                        }
+                try {
+                    val task = transferDao.getById(taskId) ?: return@withPermit
+                    if (task.status == TransferStatus.CANCELLED || task.status == TransferStatus.PAUSED) {
+                        return@withPermit
                     }
-                )
-
-                if (uploadResult.isFailure) {
-                    val err = uploadResult.exceptionOrNull()?.message ?: "Upload failed"
-                    transferDao.updateProgress(
-                        taskId, TransferStatus.FAILED, task.bytesTransferred, task.totalBytes, 0L,
-                        err, System.currentTimeMillis()
-                    )
-                    return@withPermit
-                }
-
-                // Mandatory: commit Room FileEntity ONLY after Telegram confirms permanent message
-                val uploaded = uploadResult.getOrThrow()
-                val finalSize = if (uploaded.finalFileSize > 0L) uploaded.finalFileSize else task.totalBytes
-                val entity = FileEntity(
-                    clientFileId = newClientFileId,
-                    telegramPeerId = uploaded.telegramPeerId,
-                    telegramMessageId = uploaded.telegramMessageId,
-                    telegramFileId = uploaded.telegramFileId,
-                    fileName = task.fileName,
-                    originalFileName = task.fileName,
-                    mimeType = task.mimeType,
-                    fileSize = finalSize,
-                    category = TdLibTelegramGateway.categorizeFile(task.fileName, task.mimeType),
-                    folderId = task.folderId,
-                    isFavorite = false,
-                    tagsCsv = "",
-                    uploadedAt = uploaded.uploadedAtMillis,
-                    durationSec = uploaded.durationSec ?: localThumb?.durationSec,
-                    width = uploaded.width ?: localThumb?.width,
-                    height = uploaded.height ?: localThumb?.height,
-                    thumbnailCachePath = localThumb?.path ?: uploaded.localPathIfCached,
-                    localFilePath = null,
-                    isUserDownloaded = false,
-                    linkStatus = LinkStatus.LINKED,
-                    sha256 = task.sha256
-                )
-                fileDao.upsert(entity)
-
-                if (entity.thumbnailCachePath == null && uploaded.thumbnailFileId != null && uploaded.thumbnailFileId != 0) {
-                    scope.launch {
-                        gateway.downloadTelegramFile(uploaded.thumbnailFileId, priority = 8).onSuccess { path ->
-                            fileDao.updateThumbnailCache(newClientFileId, path)
-                        }
+                    val stagingPath = task.stagingFilePath
+                    if (stagingPath.isNullOrBlank() || !File(stagingPath).exists()) {
+                        transferDao.updateProgress(
+                            taskId, TransferStatus.FAILED, 0L, task.totalBytes, 0L,
+                            "Staged file missing", System.currentTimeMillis()
+                        )
+                        return@withPermit
                     }
-                }
 
-                // Clean up staging copy
-                runCatching { File(stagingPath).delete() }
+                    transferDao.updateProgress(
+                        taskId, TransferStatus.RUNNING, 0L, task.totalBytes, 0L, null, System.currentTimeMillis()
+                    )
 
-                // Optional safe original deletion ONLY AFTER Telegram + Room both succeeded
-                if (task.deleteOriginalAfterUpload && !task.sourceUriString.isNullOrBlank()) {
-                    tryDeleteSourceUri(Uri.parse(task.sourceUriString), task.fileName)
-                }
+                    val newClientFileId = UUID.randomUUID().toString()
+                    val localThumb = ThumbnailHelper.generateThumbnailJpeg(
+                        context = context,
+                        sourceFile = File(stagingPath),
+                        mimeType = task.mimeType,
+                        fileName = task.fileName,
+                        cacheKey = newClientFileId
+                    )
 
-                transferDao.upsert(
-                    task.copy(
+                    val uploadResult = gateway.uploadMediaToPeer(
+                        peerId = task.telegramPeerId,
+                        localPath = stagingPath,
+                        fileName = task.fileName,
+                        mimeType = task.mimeType,
+                        thumbPath = localThumb?.path,
+                        thumbWidth = localThumb?.width,
+                        thumbHeight = localThumb?.height,
+                        durationSec = localThumb?.durationSec,
+                        onTdFileAssigned = { tdFileId ->
+                            scope.launch {
+                                transferDao.updateTelegramFileId(taskId, tdFileId, System.currentTimeMillis())
+                            }
+                        }
+                    )
+
+                    if (uploadResult.isFailure) {
+                        val err = uploadResult.exceptionOrNull()?.message ?: "Upload failed"
+                        transferDao.updateProgress(
+                            taskId, TransferStatus.FAILED, task.bytesTransferred, task.totalBytes, 0L,
+                            err, System.currentTimeMillis()
+                        )
+                        return@withPermit
+                    }
+
+                    // Mandatory: commit Room FileEntity ONLY after Telegram confirms permanent message
+                    val uploaded = uploadResult.getOrThrow()
+                    val finalSize = if (uploaded.finalFileSize > 0L) uploaded.finalFileSize else task.totalBytes
+                    val entity = FileEntity(
                         clientFileId = newClientFileId,
+                        telegramPeerId = uploaded.telegramPeerId,
                         telegramMessageId = uploaded.telegramMessageId,
                         telegramFileId = uploaded.telegramFileId,
-                        status = TransferStatus.COMPLETED,
-                        bytesTransferred = finalSize,
-                        totalBytes = finalSize,
-                        speedBytesPerSec = 0L,
-                        updatedAt = System.currentTimeMillis()
+                        fileName = task.fileName,
+                        originalFileName = task.fileName,
+                        mimeType = task.mimeType,
+                        fileSize = finalSize,
+                        category = TdLibTelegramGateway.categorizeFile(task.fileName, task.mimeType),
+                        folderId = task.folderId,
+                        isFavorite = false,
+                        tagsCsv = "",
+                        uploadedAt = uploaded.uploadedAtMillis,
+                        durationSec = uploaded.durationSec ?: localThumb?.durationSec,
+                        width = uploaded.width ?: localThumb?.width,
+                        height = uploaded.height ?: localThumb?.height,
+                        thumbnailCachePath = localThumb?.path ?: uploaded.localPathIfCached,
+                        localFilePath = null,
+                        isUserDownloaded = false,
+                        linkStatus = LinkStatus.LINKED,
+                        sha256 = task.sha256
                     )
-                )
+                    fileDao.upsert(entity)
 
-                activityDao.insert(
-                    ActivityEntity(
-                        activityId = UUID.randomUUID().toString(),
-                        telegramPeerId = uploaded.telegramPeerId,
-                        title = "Uploaded: ${task.fileName}",
-                        type = "UPLOAD",
-                        timestamp = System.currentTimeMillis()
+                    if (entity.thumbnailCachePath == null && uploaded.thumbnailFileId != null && uploaded.thumbnailFileId != 0) {
+                        scope.launch {
+                            gateway.downloadTelegramFile(uploaded.thumbnailFileId, priority = 8).onSuccess { path ->
+                                fileDao.updateThumbnailCache(newClientFileId, path)
+                            }
+                        }
+                    }
+
+                    // Clean up staging copy
+                    runCatching { File(stagingPath).delete() }
+
+                    // Optional safe original deletion ONLY AFTER Telegram + Room both succeeded
+                    if (task.deleteOriginalAfterUpload && !task.sourceUriString.isNullOrBlank()) {
+                        tryDeleteSourceUri(Uri.parse(task.sourceUriString), task.fileName)
+                    }
+
+                    transferDao.upsert(
+                        task.copy(
+                            clientFileId = newClientFileId,
+                            telegramMessageId = uploaded.telegramMessageId,
+                            telegramFileId = uploaded.telegramFileId,
+                            status = TransferStatus.COMPLETED,
+                            bytesTransferred = finalSize,
+                            totalBytes = finalSize,
+                            speedBytesPerSec = 0L,
+                            updatedAt = System.currentTimeMillis()
+                        )
                     )
-                )
+
+                    activityDao.insert(
+                        ActivityEntity(
+                            activityId = UUID.randomUUID().toString(),
+                            telegramPeerId = uploaded.telegramPeerId,
+                            title = "Uploaded: ${task.fileName}",
+                            type = "UPLOAD",
+                            timestamp = System.currentTimeMillis()
+                        )
+                    )
+                } catch (e: Throwable) {
+                    val currentTask = transferDao.getById(taskId)
+                    val bytes = currentTask?.bytesTransferred ?: 0L
+                    val total = currentTask?.totalBytes ?: 1L
+                    val err = if (e is java.net.UnknownHostException || e is java.io.InterruptedIOException || e is java.net.SocketTimeoutException) {
+                        "Mất kết nối mạng hoặc quá thời gian chờ"
+                    } else {
+                        e.message ?: "Lỗi tải lên"
+                    }
+                    transferDao.updateProgress(
+                        taskId, TransferStatus.FAILED, bytes, total, 0L,
+                        err, System.currentTimeMillis()
+                    )
+                }
             }
         }
         activeJobs[taskId] = job
@@ -400,92 +432,107 @@ class TransferManager(
     private fun launchDownloadJob(taskId: String, saveToUserDownloads: Boolean) {
         val job = scope.launch {
             concurrencyLimit.withPermit {
-                val task = transferDao.getById(taskId) ?: return@withPermit
-                if (task.status == TransferStatus.CANCELLED || task.status == TransferStatus.PAUSED) {
-                    return@withPermit
-                }
-                val clientFileId = task.clientFileId
-                val record = clientFileId?.let { fileDao.getById(it) }
-                if (record == null) {
-                    transferDao.updateProgress(
-                        taskId, TransferStatus.FAILED, 0L, task.totalBytes, 0L,
-                        "File metadata missing", System.currentTimeMillis()
-                    )
-                    return@withPermit
-                }
-
-                transferDao.updateProgress(
-                    taskId, TransferStatus.RUNNING, 0L, record.fileSize, 0L, null, System.currentTimeMillis()
-                )
-
-                // Mandatory: verify exact message (telegramPeerId + telegramMessageId) and extract media
-                val remoteRes = gateway.retrieveMessageMedia(record.telegramPeerId, record.telegramMessageId)
-                if (remoteRes.isFailure) {
-                    fileDao.updateLinkStatus(record.clientFileId, LinkStatus.MISSING_ON_CLOUD)
-                    transferDao.updateProgress(
-                        taskId, TransferStatus.FAILED, 0L, record.fileSize, 0L,
-                        "Source message unavailable on Telegram", System.currentTimeMillis()
-                    )
-                    return@withPermit
-                }
-
-                val remote = remoteRes.getOrThrow()
-                transferDao.updateTelegramFileId(taskId, remote.telegramFileId, System.currentTimeMillis())
-
-                val dlRes = gateway.downloadTelegramFile(remote.telegramFileId, priority = 32)
-                if (dlRes.isFailure) {
-                    val err = dlRes.exceptionOrNull()?.message ?: "Download failed"
-                    transferDao.updateProgress(
-                        taskId, TransferStatus.FAILED, task.bytesTransferred, record.fileSize, 0L,
-                        err, System.currentTimeMillis()
-                    )
-                    return@withPermit
-                }
-
-                val tdCachedPath = dlRes.getOrThrow()
-                val finalLocalPath = if (saveToUserDownloads) {
-                    copyToUserDownloadsFolder(File(tdCachedPath), record.fileName)
-                } else {
-                    tdCachedPath
-                }
-
-                fileDao.updateLocalFile(
-                    clientFileId = record.clientFileId,
-                    localPath = finalLocalPath,
-                    isUserDownloaded = saveToUserDownloads
-                )
-                if (record.thumbnailCachePath.isNullOrBlank() || !File(record.thumbnailCachePath).exists()) {
-                    ThumbnailHelper.generateThumbnailJpeg(
-                        context = context,
-                        sourceFile = File(finalLocalPath),
-                        mimeType = record.mimeType,
-                        fileName = record.fileName,
-                        cacheKey = record.clientFileId
-                    )?.let { thumb ->
-                        fileDao.updateThumbnailCache(record.clientFileId, thumb.path)
+                try {
+                    val task = transferDao.getById(taskId) ?: return@withPermit
+                    if (task.status == TransferStatus.CANCELLED || task.status == TransferStatus.PAUSED) {
+                        return@withPermit
                     }
-                }
-                if (record.sha256 == null) {
-                    HashUtils.sha256File(File(finalLocalPath))?.let { computed ->
-                        fileDao.updateSha256(record.clientFileId, computed)
-                    }
-                }
-                fileDao.updateLinkStatus(record.clientFileId, LinkStatus.LINKED)
-
-                val doneSize = maxOf(record.fileSize, File(finalLocalPath).length())
-                transferDao.updateProgress(
-                    taskId, TransferStatus.COMPLETED, doneSize, doneSize, 0L, null, System.currentTimeMillis()
-                )
-
-                if (saveToUserDownloads) {
-                    activityDao.insert(
-                        ActivityEntity(
-                            activityId = UUID.randomUUID().toString(),
-                            telegramPeerId = record.telegramPeerId,
-                            title = "Downloaded: ${record.fileName}",
-                            type = "DOWNLOAD",
-                            timestamp = System.currentTimeMillis()
+                    val clientFileId = task.clientFileId
+                    val record = clientFileId?.let { fileDao.getById(it) }
+                    if (record == null) {
+                        transferDao.updateProgress(
+                            taskId, TransferStatus.FAILED, 0L, task.totalBytes, 0L,
+                            "File metadata missing", System.currentTimeMillis()
                         )
+                        return@withPermit
+                    }
+
+                    transferDao.updateProgress(
+                        taskId, TransferStatus.RUNNING, 0L, record.fileSize, 0L, null, System.currentTimeMillis()
+                    )
+
+                    // Mandatory: verify exact message (telegramPeerId + telegramMessageId) and extract media
+                    val remoteRes = gateway.retrieveMessageMedia(record.telegramPeerId, record.telegramMessageId)
+                    if (remoteRes.isFailure) {
+                        fileDao.updateLinkStatus(record.clientFileId, LinkStatus.MISSING_ON_CLOUD)
+                        transferDao.updateProgress(
+                            taskId, TransferStatus.FAILED, 0L, record.fileSize, 0L,
+                            "Source message unavailable on Telegram", System.currentTimeMillis()
+                        )
+                        return@withPermit
+                    }
+
+                    val remote = remoteRes.getOrThrow()
+                    transferDao.updateTelegramFileId(taskId, remote.telegramFileId, System.currentTimeMillis())
+
+                    val dlRes = gateway.downloadTelegramFile(remote.telegramFileId, priority = 32)
+                    if (dlRes.isFailure) {
+                        val err = dlRes.exceptionOrNull()?.message ?: "Download failed"
+                        transferDao.updateProgress(
+                            taskId, TransferStatus.FAILED, task.bytesTransferred, record.fileSize, 0L,
+                            err, System.currentTimeMillis()
+                        )
+                        return@withPermit
+                    }
+
+                    val tdCachedPath = dlRes.getOrThrow()
+                    val finalLocalPath = if (saveToUserDownloads) {
+                        copyToUserDownloadsFolder(File(tdCachedPath), record.fileName)
+                    } else {
+                        tdCachedPath
+                    }
+
+                    fileDao.updateLocalFile(
+                        clientFileId = record.clientFileId,
+                        localPath = finalLocalPath,
+                        isUserDownloaded = saveToUserDownloads
+                    )
+                    if (record.thumbnailCachePath.isNullOrBlank() || !File(record.thumbnailCachePath).exists()) {
+                        ThumbnailHelper.generateThumbnailJpeg(
+                            context = context,
+                            sourceFile = File(finalLocalPath),
+                            mimeType = record.mimeType,
+                            fileName = record.fileName,
+                            cacheKey = record.clientFileId
+                        )?.let { thumb ->
+                            fileDao.updateThumbnailCache(record.clientFileId, thumb.path)
+                        }
+                    }
+                    if (record.sha256 == null) {
+                        HashUtils.sha256File(File(finalLocalPath))?.let { computed ->
+                            fileDao.updateSha256(record.clientFileId, computed)
+                        }
+                    }
+                    fileDao.updateLinkStatus(record.clientFileId, LinkStatus.LINKED)
+
+                    val doneSize = maxOf(record.fileSize, File(finalLocalPath).length())
+                    transferDao.updateProgress(
+                        taskId, TransferStatus.COMPLETED, doneSize, doneSize, 0L, null, System.currentTimeMillis()
+                    )
+
+                    if (saveToUserDownloads) {
+                        activityDao.insert(
+                            ActivityEntity(
+                                activityId = UUID.randomUUID().toString(),
+                                telegramPeerId = record.telegramPeerId,
+                                title = "Downloaded: ${record.fileName}",
+                                type = "DOWNLOAD",
+                                timestamp = System.currentTimeMillis()
+                            )
+                        )
+                    }
+                } catch (e: Throwable) {
+                    val currentTask = transferDao.getById(taskId)
+                    val bytes = currentTask?.bytesTransferred ?: 0L
+                    val total = currentTask?.totalBytes ?: 1L
+                    val err = if (e is java.net.UnknownHostException || e is java.io.InterruptedIOException || e is java.net.SocketTimeoutException) {
+                        "Mất kết nối mạng hoặc quá thời gian chờ"
+                    } else {
+                        e.message ?: "Lỗi tải xuống"
+                    }
+                    transferDao.updateProgress(
+                        taskId, TransferStatus.FAILED, bytes, total, 0L,
+                        err, System.currentTimeMillis()
                     )
                 }
             }
