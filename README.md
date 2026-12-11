@@ -25,10 +25,13 @@ NexoCloud is developed with Kotlin and targets Android devices running API 26 or
 
 ## 🚀 Key Features
 
-### 📁 1. Virtual File System & Storage Peers
-- **Saved Messages, Private Channels & Shared Cloud Groups:** Switch cleanly between `Saved Messages`, creator-owned private storage channels, and **Shared Cloud** private supergroups (`[NexoCloud:Shared]`) where invited members can upload/download files together and sync shared virtual folders via pinned metadata—without regular Telegram chats cluttering your library.
-- **Virtual Folders & Private Vault:** Organize files into virtual folders, rename files freely without breaking Telegram references, and lock sensitive items inside a PIN/Biometric-protected **Private Vault**.
-- **Smart Filters & Tags:** Instant filtering by category (Photos, Videos, Documents, Audio, Archives), favorites, large files (10MB+), unfiled items, offline-ready cache, and duplicate detector. Custom comma-separated tags for advanced organization.
+### 1. File Organization
+
+- **Storage Locations:** Supports Saved Messages, private channels, and shared groups as storage locations.
+- **Virtual Folders:** Create, rename, and organize folders without changing the original Telegram messages.
+- **File Management:** Rename files, move files between folders, and mark frequently used files as favorites.
+- **Tags and Filters:** Add tags and filter files by category, size, favorites, and other available criteria.
+- **Private Vault:** Mark folders as vault folders and protect access through the app's security features.
 
 ### ⚡ 2. Advanced Transfer Manager & Background Engine
 - **Foreground Transfer Service & Share-to-NexoCloud:** Live persistent notification progress (`dataSync`), batch *Pause All / Retry All*, and direct **Share to NexoCloud** support from Gallery or File Managers.
