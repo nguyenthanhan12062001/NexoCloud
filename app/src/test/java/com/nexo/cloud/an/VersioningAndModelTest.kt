@@ -6,6 +6,7 @@ import com.nexo.cloud.an.core.model.BackupPayloadV1
 import com.nexo.cloud.an.core.model.DeleteChoice
 import com.nexo.cloud.an.core.model.GitHubReleaseSummary
 import com.nexo.cloud.an.core.model.MediaCategory
+import com.nexo.cloud.an.core.model.PeerType
 import com.nexo.cloud.an.core.model.RemoteVersionManifest
 import com.nexo.cloud.an.core.model.SmartFilter
 import com.nexo.cloud.an.core.telegram.TdLibTelegramGateway
@@ -113,8 +114,8 @@ class VersioningAndModelTest {
             ?: File("../version.json")
         val manifest = json.decodeFromString<RemoteVersionManifest>(versionJsonText.readText())
         assertEquals("stable", manifest.activeChannel)
-        assertEquals("1.3.1", manifest.stable?.versionName)
-        assertEquals(6, manifest.stable?.versionCode)
+        assertEquals("1.4.0", manifest.stable?.versionName)
+        assertEquals(7, manifest.stable?.versionCode)
         assertEquals("1.0.0-beta.1", manifest.beta?.versionName)
         assertEquals(1, manifest.beta?.versionCode)
 
@@ -150,6 +151,76 @@ class VersioningAndModelTest {
         assertFalse(TdLibTelegramGateway.isCreatorOwnedPrivateChannel(true, false, emptyList()))
         assertFalse(TdLibTelegramGateway.isCreatorOwnedPrivateChannel(true, true, listOf("public_channel")))
         assertFalse(TdLibTelegramGateway.isCreatorOwnedPrivateChannel(false, true, emptyList()))
+    }
+
+    @Test
+    fun sharedCloudSupergroupFilter_excludesRegularChatsAndPublicGroups() {
+        assertTrue(PeerType.entries.contains(PeerType.SHARED_GROUP))
+        // Tagged [NexoCloud:Shared] private supergroup is included
+        assertTrue(
+            TdLibTelegramGateway.isSharedCloudSupergroup(
+                isChannel = false,
+                isActiveMember = true,
+                activeUsernames = null,
+                description = "Family backup [NexoCloud:Shared]",
+                chatId = -100123L,
+                pinnedSharedPeerIds = emptySet()
+            )
+        )
+        // Pinned invite-joined group is included even without description tag
+        assertTrue(
+            TdLibTelegramGateway.isSharedCloudSupergroup(
+                isChannel = false,
+                isActiveMember = true,
+                activeUsernames = emptyList(),
+                description = null,
+                chatId = -100456L,
+                pinnedSharedPeerIds = setOf(-100456L)
+            )
+        )
+        // Normal Telegram group chat (no tag, not pinned) MUST be excluded
+        assertFalse(
+            TdLibTelegramGateway.isSharedCloudSupergroup(
+                isChannel = false,
+                isActiveMember = true,
+                activeUsernames = null,
+                description = "Weekend hangout chat",
+                chatId = -100789L,
+                pinnedSharedPeerIds = emptySet()
+            )
+        )
+        // Public group with username is excluded even if tagged
+        assertFalse(
+            TdLibTelegramGateway.isSharedCloudSupergroup(
+                isChannel = false,
+                isActiveMember = true,
+                activeUsernames = listOf("public_group"),
+                description = "[NexoCloud:Shared]",
+                chatId = -100999L,
+                pinnedSharedPeerIds = setOf(-100999L)
+            )
+        )
+        // Broadcast channel or non-member is excluded
+        assertFalse(
+            TdLibTelegramGateway.isSharedCloudSupergroup(
+                isChannel = true,
+                isActiveMember = true,
+                activeUsernames = null,
+                description = "[NexoCloud:Shared]",
+                chatId = -100111L,
+                pinnedSharedPeerIds = setOf(-100111L)
+            )
+        )
+        assertFalse(
+            TdLibTelegramGateway.isSharedCloudSupergroup(
+                isChannel = false,
+                isActiveMember = false,
+                activeUsernames = null,
+                description = "[NexoCloud:Shared]",
+                chatId = -100222L,
+                pinnedSharedPeerIds = setOf(-100222L)
+            )
+        )
     }
 
     @Test

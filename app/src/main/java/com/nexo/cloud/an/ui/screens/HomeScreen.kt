@@ -39,6 +39,7 @@ import com.nexo.cloud.an.core.data.local.FileEntity
 import com.nexo.cloud.an.core.data.preferences.AppPreferences
 import com.nexo.cloud.an.core.model.AppUpdateInfo
 import com.nexo.cloud.an.core.model.MediaCategory
+import com.nexo.cloud.an.core.model.PeerType
 import com.nexo.cloud.an.core.model.StoragePeer
 import com.nexo.cloud.an.core.model.TelegramAuthState
 import com.nexo.cloud.an.core.util.DeviceStorageStats
@@ -81,6 +82,10 @@ fun HomeScreen(
     isCreatingChannel: Boolean = false,
     onRefreshPeers: () -> Unit = {},
     onCreatePrivateChannel: (String) -> Unit = {},
+    onCreateSharedCloud: (String) -> Unit = {},
+    onJoinSharedCloud: (String) -> Unit = {},
+    onRequestInviteLink: (StoragePeer) -> Unit = {},
+    onInviteActiveSharedPeer: () -> Unit = {},
     onQuickUploadClick: () -> Unit = {}
 ) {
     var showPeerSheet by remember { mutableStateOf(false) }
@@ -111,11 +116,37 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    PeerSwitcherPill(
-                        peerTitle = preferences.activePeerTitle,
-                        peerType = preferences.activePeerType,
-                        onClick = { showPeerSheet = true }
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PeerSwitcherPill(
+                            peerTitle = preferences.activePeerTitle,
+                            peerType = preferences.activePeerType,
+                            onClick = { showPeerSheet = true }
+                        )
+                        if (preferences.activePeerType == PeerType.SHARED_GROUP && isConnected) {
+                            Surface(
+                                onClick = onInviteActiveSharedPeer,
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                modifier = Modifier.testTag("home_shared_invite_pill")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.PersonAdd,
+                                        contentDescription = stringResource(R.string.shared_invite_action),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Surface(
@@ -579,6 +610,9 @@ fun HomeScreen(
             isCreatingChannel = isCreatingChannel,
             onRefreshPeers = onRefreshPeers,
             onCreatePrivateChannel = onCreatePrivateChannel,
+            onCreateSharedCloud = onCreateSharedCloud,
+            onJoinSharedCloud = onJoinSharedCloud,
+            onRequestInviteLink = onRequestInviteLink,
             onSelectPeer = onSwitchPeer,
             onDismiss = { showPeerSheet = false }
         )

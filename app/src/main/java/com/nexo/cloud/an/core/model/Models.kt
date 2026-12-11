@@ -32,7 +32,8 @@ enum class TransferStatus {
 
 enum class PeerType {
     SAVED_MESSAGES,
-    PRIVATE_CHANNEL
+    PRIVATE_CHANNEL,
+    SHARED_GROUP
 }
 
 data class StoragePeer(

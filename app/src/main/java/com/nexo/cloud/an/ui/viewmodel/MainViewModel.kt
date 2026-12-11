@@ -19,6 +19,7 @@ import com.nexo.cloud.an.core.model.GridMode
 import com.nexo.cloud.an.core.model.GridSizeSetting
 import com.nexo.cloud.an.core.model.LinkStatus
 import com.nexo.cloud.an.core.model.MediaCategory
+import com.nexo.cloud.an.core.model.PeerType
 import com.nexo.cloud.an.core.model.SmartFilter
 import com.nexo.cloud.an.core.model.SortOption
 import com.nexo.cloud.an.core.model.StoragePeer
@@ -52,6 +53,11 @@ data class PendingUploadItem(
     val sha256: String? = null,
     val isDuplicate: Boolean = false,
     val exceedsSizeLimit: Boolean = false
+)
+
+data class SharedInviteInfo(
+    val peerTitle: String,
+    val inviteLink: String
 )
 
 data class FilesFilterState(
@@ -122,6 +128,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val transfers: StateFlow<List<TransferTaskEntity>> = repository.allTransfers
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val isNetworkAvailable: StateFlow<Boolean> = transferManager.isNetworkAvailable
 
     private val _filesFilter = MutableStateFlow(FilesFilterState())
     val filesFilter: StateFlow<FilesFilterState> = _filesFilter.asStateFlow()
@@ -261,6 +269,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isCreatingChannel = MutableStateFlow(false)
     val isCreatingChannel: StateFlow<Boolean> = _isCreatingChannel.asStateFlow()
+
+    private val _sharedInviteInfo = MutableStateFlow<SharedInviteInfo?>(null)
+    val sharedInviteInfo: StateFlow<SharedInviteInfo?> = _sharedInviteInfo.asStateFlow()
 
     private val thumbnailAttempted = ConcurrentHashMap.newKeySet<String>()
 
@@ -418,6 +429,89 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun createSharedCloudGroup(title: String, onCreated: () -> Unit = {}) {
+        if (authState.value !is TelegramAuthState.Connected) {
+            viewModelScope.launch { _uiMessages.emit("Connect Telegram in Settings first") }
+            return
+        }
+        val trimmed = title.trim()
+        if (trimmed.isEmpty() || _isCreatingChannel.value) return
+        viewModelScope.launch {
+            _isCreatingChannel.value = true
+            gateway.createSharedCloudGroup(trimmed)
+                .onSuccess { peer ->
+                    _filesFilter.value = FilesFilterState(gridMode = _filesFilter.value.gridMode)
+                    repository.switchActivePeer(peer)
+                    _uiMessages.emit("Shared Cloud \"${peer.title}\" ready")
+                    onCreated()
+                }
+                .onFailure { err ->
+                    _uiMessages.emit(err.message ?: "Unable to create Shared Cloud")
+                }
+            _isCreatingChannel.value = false
+        }
+    }
+
+    fun joinSharedCloudByInviteLink(inviteLink: String, onJoined: () -> Unit = {}) {
+        if (authState.value !is TelegramAuthState.Connected) {
+            viewModelScope.launch { _uiMessages.emit("Connect Telegram in Settings first") }
+            return
+        }
+        val trimmed = inviteLink.trim()
+        if (trimmed.isEmpty() || _isCreatingChannel.value) return
+        viewModelScope.launch {
+            _isCreatingChannel.value = true
+            gateway.joinSharedCloudByInviteLink(trimmed)
+                .onSuccess { peer ->
+                    _filesFilter.value = FilesFilterState(gridMode = _filesFilter.value.gridMode)
+                    repository.switchActivePeer(peer)
+                    _uiMessages.emit("Joined Shared Cloud \"${peer.title}\"")
+                    onJoined()
+                }
+                .onFailure { err ->
+                    _uiMessages.emit(err.message ?: "Unable to join Shared Cloud")
+                }
+            _isCreatingChannel.value = false
+        }
+    }
+
+    fun requestInviteLink(peerId: Long, peerTitle: String) {
+        if (authState.value !is TelegramAuthState.Connected) {
+            viewModelScope.launch { _uiMessages.emit("Connect Telegram in Settings first") }
+            return
+        }
+        viewModelScope.launch {
+            gateway.getOrCreateInviteLink(peerId)
+                .onSuccess { link ->
+                    _sharedInviteInfo.value = SharedInviteInfo(peerTitle = peerTitle, inviteLink = link)
+                }
+                .onFailure { err ->
+                    _uiMessages.emit(err.message ?: "Unable to get invite link")
+                }
+        }
+    }
+
+    fun requestInviteLinkForActivePeer() {
+        val prefs = preferences.value
+        if (prefs.activePeerId != 0L && prefs.activePeerType == PeerType.SHARED_GROUP) {
+            requestInviteLink(prefs.activePeerId, prefs.activePeerTitle)
+        }
+    }
+
+    fun dismissInviteDialog() {
+        _sharedInviteInfo.value = null
+    }
+
+    fun publishSharedMetadataForActivePeer() {
+        val prefs = preferences.value
+        if (prefs.activePeerId == 0L || prefs.activePeerType != PeerType.SHARED_GROUP) return
+        viewModelScope.launch {
+            repository.publishSharedMetadataNow(prefs.activePeerId)
+                .onSuccess { _uiMessages.emit("Synced shared folders to \"${prefs.activePeerTitle}\"") }
+                .onFailure { err -> _uiMessages.emit(err.message ?: "Shared folder sync failed") }
+        }
+    }
+
     fun syncCurrentPeer(fullRescan: Boolean = false) {
         viewModelScope.launch {
             val peerId = preferences.value.activePeerId
@@ -425,7 +519,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiMessages.emit("Connect Telegram in Settings first")
                 return@launch
             }
-            val res = syncEngine.syncPeer(peerId, fullRescan)
+            val res = repository.syncPeerAndSharedMetadata(peerId, fullRescan)
             res.onSuccess { count ->
                 _uiMessages.emit("Sync complete ($count new)")
             }.onFailure { err ->
@@ -592,6 +686,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun pauseTransfer(taskId: String) = transferManager.pauseTask(taskId)
     fun resumeOrRetryTransfer(taskId: String) = transferManager.resumeOrRetryTask(taskId)
+    fun pauseAllTransfers() = transferManager.pauseAllActiveTasks()
+    fun retryAllFailedTransfers() = transferManager.retryAllFailedTasks()
     fun cancelTransfer(taskId: String) = transferManager.cancelTask(taskId)
     fun clearActiveTransfers() = viewModelScope.launch { transferManager.clearActiveTasks() }
     fun clearCompletedTransfers() = viewModelScope.launch { transferManager.clearCompletedTasks() }

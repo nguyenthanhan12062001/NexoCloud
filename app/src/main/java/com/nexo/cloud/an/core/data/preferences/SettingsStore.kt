@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.nexo.cloud.an.BuildConfig
 import com.nexo.cloud.an.core.model.GridSizeSetting
@@ -49,7 +50,8 @@ data class AppPreferences(
     val autoPhotoBackupWifiOnly: Boolean = true,
     val autoPhotoBackupDeleteOriginal: Boolean = false,
     val autoPhotoBackupLastRunAt: Long = 0L,
-    val backgroundPermissionPrompted: Boolean = false
+    val backgroundPermissionPrompted: Boolean = false,
+    val pinnedSharedPeerIds: Set<Long> = emptySet()
 ) {
     companion object {
         // Safe ceiling under Telegram's 2 GB per-file upload limit for standard accounts
@@ -91,6 +93,7 @@ class SettingsStore(private val context: Context) {
         val AUTO_PHOTO_BACKUP_DELETE_ORIG = booleanPreferencesKey("auto_photo_backup_delete_orig")
         val AUTO_PHOTO_BACKUP_LAST_RUN = longPreferencesKey("auto_photo_backup_last_run")
         val BACKGROUND_PERMISSION_PROMPTED = booleanPreferencesKey("background_permission_prompted")
+        val PINNED_SHARED_PEER_IDS = stringSetPreferencesKey("pinned_shared_peer_ids")
     }
 
     val preferences: Flow<AppPreferences> = context.nexoDataStore.data.map { prefs ->
@@ -131,7 +134,11 @@ class SettingsStore(private val context: Context) {
             autoPhotoBackupWifiOnly = prefs[Keys.AUTO_PHOTO_BACKUP_WIFI_ONLY] ?: true,
             autoPhotoBackupDeleteOriginal = prefs[Keys.AUTO_PHOTO_BACKUP_DELETE_ORIG] ?: false,
             autoPhotoBackupLastRunAt = prefs[Keys.AUTO_PHOTO_BACKUP_LAST_RUN] ?: 0L,
-            backgroundPermissionPrompted = prefs[Keys.BACKGROUND_PERMISSION_PROMPTED] ?: false
+            backgroundPermissionPrompted = prefs[Keys.BACKGROUND_PERMISSION_PROMPTED] ?: false,
+            pinnedSharedPeerIds = prefs[Keys.PINNED_SHARED_PEER_IDS]
+                ?.mapNotNull { it.toLongOrNull() }
+                ?.toSet()
+                ?: emptySet()
         )
     }
 
@@ -148,6 +155,25 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.ACTIVE_PEER_ID] = 0L
             prefs[Keys.ACTIVE_PEER_TITLE] = "Saved Messages"
             prefs[Keys.ACTIVE_PEER_TYPE] = PeerType.SAVED_MESSAGES.name
+            prefs.remove(Keys.PINNED_SHARED_PEER_IDS)
+        }
+    }
+
+    suspend fun addPinnedSharedPeer(peerId: Long) {
+        if (peerId == 0L) return
+        context.nexoDataStore.edit { prefs ->
+            val current = prefs[Keys.PINNED_SHARED_PEER_IDS]?.toMutableSet() ?: mutableSetOf()
+            current.add(peerId.toString())
+            prefs[Keys.PINNED_SHARED_PEER_IDS] = current
+        }
+    }
+
+    suspend fun removePinnedSharedPeer(peerId: Long) {
+        context.nexoDataStore.edit { prefs ->
+            val current = prefs[Keys.PINNED_SHARED_PEER_IDS]?.toMutableSet() ?: return@edit
+            if (current.remove(peerId.toString())) {
+                prefs[Keys.PINNED_SHARED_PEER_IDS] = current
+            }
         }
     }
 

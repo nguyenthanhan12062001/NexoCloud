@@ -268,4 +268,38 @@
     <string name="settings_bg_health_title">Sẵn sàng chạy nền</string>
     <string name="settings_bg_health_ok">Thông báo &amp; pin không giới hạn đã sẵn sàng</string>
     <string name="settings_bg_health_needs_fix">Chạm để cấp quyền thông báo &amp; chạy nền</string>
+
+    <!-- Background Transfers & Network Recovery -->
+    <string name="transfer_clear_active">Dọn chờ/tạm dừng</string>
+    <string name="transfer_clear_failed">Dọn lỗi/huỷ</string>
+    <string name="transfer_retry_all">Thử lại tất cả</string>
+    <string name="transfer_pause_all">Tạm dừng tất cả</string>
+    <string name="transfer_offline_banner">Mất kết nối mạng — tác vụ lỗi mạng sẽ tự động tải lại khi có mạng</string>
+    <string name="transfer_notif_title">NexoCloud • %1$d tệp đang truyền tải</string>
+    <string name="transfer_notif_preparing">Đang chuẩn bị truyền tải…</string>
+    <string name="transfer_error_network">Mất kết nối mạng hoặc quá thời gian chờ</string>
+
+    <!-- Shared Multi-User Cloud -->
+    <string name="peer_section_personal">Cloud cá nhân</string>
+    <string name="peer_section_shared">Cloud chung (Nhóm)</string>
+    <string name="peer_picker_clean_hint">Chỉ hiện lưu trữ cá nhân &amp; Nhóm Cloud chung — không lẫn chat thường</string>
+    <string name="peer_shared_group_subtitle">Nhóm chung • Mọi thành viên đều có thể tải lên &amp; xuống</string>
+    <string name="peer_shared_empty_hint">Chưa có Cloud chung nào. Hãy tạo nhóm mới hoặc tham gia bằng link mời.</string>
+    <string name="peer_create_shared_action">Tạo Cloud chung</string>
+    <string name="peer_join_shared_action">Vào bằng link</string>
+    <string name="peer_create_shared_title">Tạo Cloud chung mới</string>
+    <string name="peer_create_shared_desc">Tạo nhóm Telegram riêng tư gắn nhãn [NexoCloud:Shared] để nhiều người cùng tải tệp và đồng bộ cây thư mục.</string>
+    <string name="peer_create_shared_hint">VD: Kho ảnh gia đình</string>
+    <string name="peer_join_shared_title">Tham gia Cloud chung</string>
+    <string name="peer_join_shared_desc">Dán link mời Telegram do chủ nhóm gửi để tham gia. Các nhóm chat thường sẽ không bị lẫn vào.</string>
+    <string name="peer_join_shared_hint">https://t.me/+xxxxxxxxxx</string>
+    <string name="peer_join_button">Tham gia</string>
+    <string name="shared_invite_action">Mời thành viên</string>
+    <string name="shared_publish_folders_action">Đồng bộ thư mục</string>
+    <string name="shared_invite_dialog_title">Mời vào %1$s</string>
+    <string name="shared_invite_dialog_desc">Gửi link này cho người thân hoặc đồng đội để tham gia qua NexoCloud và dùng chung kho tệp.</string>
+    <string name="shared_invite_copy">Sao chép link</string>
+    <string name="shared_invite_share">Chia sẻ</string>
+    <string name="shared_invite_copied">Đã sao chép link mời</string>
+    <string name="shared_cloud_sync_meta">Đẩy cây thư mục lên nhóm chung</string>
 </resources>

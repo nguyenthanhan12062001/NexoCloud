@@ -60,6 +60,11 @@ interface TelegramGateway {
     suspend fun logout(): Result<Unit>
     suspend fun refreshPeers(): List<StoragePeer>
     suspend fun createPrivateStorageChannel(title: String, description: String = ""): Result<StoragePeer>
+    suspend fun createSharedCloudGroup(title: String): Result<StoragePeer>
+    suspend fun joinSharedCloudByInviteLink(inviteLink: String): Result<StoragePeer>
+    suspend fun getOrCreateInviteLink(peerId: Long): Result<String>
+    suspend fun getPinnedMessageMedia(peerId: Long): Result<TelegramRemoteMedia?>
+    suspend fun pinMessage(peerId: Long, messageId: Long, disableNotification: Boolean = true): Result<Unit>
 
     suspend fun fetchHistoryBatch(
         peerId: Long,

@@ -103,7 +103,12 @@ fun FilesScreen(
     isRefreshingPeers: Boolean = false,
     isCreatingChannel: Boolean = false,
     onRefreshPeers: () -> Unit = {},
-    onCreatePrivateChannel: (String) -> Unit = {}
+    onCreatePrivateChannel: (String) -> Unit = {},
+    onCreateSharedCloud: (String) -> Unit = {},
+    onJoinSharedCloud: (String) -> Unit = {},
+    onRequestInviteLink: (StoragePeer) -> Unit = {},
+    onInviteActiveSharedPeer: () -> Unit = {},
+    onPublishSharedFolders: () -> Unit = {}
 ) {
     var showPeerSheet by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -262,6 +267,40 @@ fun FilesScreen(
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+
+                        if (preferences.activePeerType == PeerType.SHARED_GROUP && isConnected) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("files_shared_cloud_actions")
+                            ) {
+                                AssistChip(
+                                    onClick = onInviteActiveSharedPeer,
+                                    label = { Text(stringResource(R.string.shared_invite_action)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.PersonAdd,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    shape = CircleShape
+                                )
+                                AssistChip(
+                                    onClick = onPublishSharedFolders,
+                                    label = { Text(stringResource(R.string.shared_publish_folders_action)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.CloudSync,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    shape = CircleShape
+                                )
+                            }
                         }
                     }
                 }
@@ -751,6 +790,9 @@ fun FilesScreen(
             isCreatingChannel = isCreatingChannel,
             onRefreshPeers = onRefreshPeers,
             onCreatePrivateChannel = onCreatePrivateChannel,
+            onCreateSharedCloud = onCreateSharedCloud,
+            onJoinSharedCloud = onJoinSharedCloud,
+            onRequestInviteLink = onRequestInviteLink,
             onSelectPeer = onSwitchPeer,
             onDismiss = { showPeerSheet = false }
         )

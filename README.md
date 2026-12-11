@@ -3,7 +3,7 @@
 # 🌌 NexoCloud
 ### Personal Cloud Library for Android • Powered by Telegram MTProto (TDLib) & Room
 
-[![Version](https://img.shields.io/badge/version-1.3.1-blue.svg)](https://github.com/nguyenthanhan12062001/NexoCloud)
+[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](https://github.com/nguyenthanhan12062001/NexoCloud)
 [![Android](https://img.shields.io/badge/Platform-Android%2014%2B%20(API%2026%2B)-green.svg)](https://developer.android.com)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20Material%203-orange.svg)](https://developer.android.com/jetpack/compose)
@@ -25,14 +25,14 @@ Featuring a modern **Bento Cloud** UI overhaul (Cool Porcelain & Electric Cobalt
 ## 🚀 Key Features
 
 ### 📁 1. Virtual File System & Storage Peers
-- **Saved Messages & Private Channels:** Choose between your default Telegram `Saved Messages` or any creator-owned private storage channel (with 1-tap channel creation & automated scanning).
+- **Saved Messages, Private Channels & Shared Cloud Groups:** Switch cleanly between `Saved Messages`, creator-owned private storage channels, and **Shared Cloud** private supergroups (`[NexoCloud:Shared]`) where invited members can upload/download files together and sync shared virtual folders via pinned metadata—without regular Telegram chats cluttering your library.
 - **Virtual Folders & Private Vault:** Organize files into virtual folders, rename files freely without breaking Telegram references, and lock sensitive items inside a PIN/Biometric-protected **Private Vault**.
 - **Smart Filters & Tags:** Instant filtering by category (Photos, Videos, Documents, Audio, Archives), favorites, large files (10MB+), unfiled items, offline-ready cache, and duplicate detector. Custom comma-separated tags for advanced organization.
 
-### ⚡ 2. Advanced Transfer Manager
-- **Concurrent Queues:** Background execution support with queue limits and real-time speed calculation (`KB/s` or `MB/s`).
+### ⚡ 2. Advanced Transfer Manager & Background Engine
+- **Foreground Transfer Service & Share-to-NexoCloud:** Live persistent notification progress (`dataSync`), batch *Pause All / Retry All*, and direct **Share to NexoCloud** support from Gallery or File Managers.
 - **Per-Tab Cleaning Hub:** Dedicated cleanup actions for *Active* (Waiting/Paused), *Completed*, and *Failed/Cancelled* tasks.
-- **Robust Network Recovery:** Intelligent exception handling with automatic network-loss & timeout detection, ensuring graceful retry prompts and error logging.
+- **Robust Network Recovery:** Intelligent `ConnectivityManager` monitoring that auto-retries network-interrupted tasks as soon as internet connectivity returns.
 - **Device Cleanup Options:** Option to automatically delete original files on the device after successful upload (fully integrated with Android MediaStore OS delete consent permissions).
 
 ### 🗑️ 3. Soft Trash & Secure Deletion
@@ -76,7 +76,7 @@ API_HASH=your_telegram_api_hash
 ## 📦 Versioning & Releases
 
 NexoCloud uses an independent JSON-driven versioning and release lifecycle (`version.json`):
-- **Active Channel:** `stable` (v1.3.1, versionCode `6`) / `beta`.
+- **Active Channel:** `stable` (v1.4.0, versionCode `7`) / `beta`.
 - **Workflow Automation:** Automated GitHub Actions workflows for dependency caching, linting, unit testing (`Robolectric`), and signed APK generation.
 
 ---

@@ -41,11 +41,14 @@ import com.nexo.cloud.an.ui.util.Formatters
 @Composable
 fun TransfersScreen(
     transfers: List<TransferTaskEntity>,
+    isNetworkAvailable: Boolean = true,
     showDiscoveryBanner: Boolean,
     onDismissDiscovery: () -> Unit,
     onSkipDiscovery: () -> Unit,
     onPause: (String) -> Unit,
     onResumeOrRetry: (String) -> Unit,
+    onPauseAll: () -> Unit = {},
+    onRetryAllFailed: () -> Unit = {},
     onCancel: (String) -> Unit,
     onClearActive: () -> Unit,
     onClearCompleted: () -> Unit,
@@ -60,6 +63,10 @@ fun TransfersScreen(
     val completedList = transfers.filter { it.status == TransferStatus.COMPLETED }
     val failedList = transfers.filter {
         it.status == TransferStatus.FAILED || it.status == TransferStatus.CANCELLED
+    }
+
+    val hasRunningOrQueued = activeList.any {
+        it.status == TransferStatus.RUNNING || it.status == TransferStatus.QUEUED
     }
 
     val shownList = when (selectedTab) {
@@ -84,6 +91,46 @@ fun TransfersScreen(
                 style = MaterialTheme.typography.headlineLarge,
                 modifier = Modifier.weight(1f)
             )
+            if (selectedTab == 0 && hasRunningOrQueued) {
+                OutlinedButton(
+                    onClick = onPauseAll,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag("transfers_pause_all_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.PauseCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.transfer_pause_all),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+            } else if (selectedTab == 2 && failedList.isNotEmpty()) {
+                FilledTonalButton(
+                    onClick = onRetryAllFailed,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag("transfers_retry_all_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.transfer_retry_all),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+
             val showClearButton = when (selectedTab) {
                 0 -> activeList.isNotEmpty()
                 1 -> completedList.isNotEmpty()
@@ -110,11 +157,41 @@ fun TransfersScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = when (selectedTab) {
-                            0 -> "Dọn chờ/tạm dừng"
+                            0 -> stringResource(R.string.transfer_clear_active)
                             1 -> stringResource(R.string.transfer_clear_done)
-                            else -> "Dọn lỗi/huỷ"
+                            else -> stringResource(R.string.transfer_clear_failed)
                         },
                         style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+        }
+
+        if (!isNetworkAvailable) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = NexoColors.WarningAmber.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, NexoColors.WarningAmber.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("transfers_offline_banner")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WifiOff,
+                        contentDescription = null,
+                        tint = NexoColors.WarningAmber,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.transfer_offline_banner),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }

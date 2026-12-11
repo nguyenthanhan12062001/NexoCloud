@@ -29,7 +29,13 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 
-class TdLibTelegramGateway(private val context: Context) : TelegramGateway {
+import com.nexo.cloud.an.core.data.preferences.SettingsStore
+import kotlinx.coroutines.flow.first
+
+class TdLibTelegramGateway(
+    private val context: Context,
+    private val settingsStore: SettingsStore? = null
+) : TelegramGateway {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -284,29 +290,81 @@ class TdLibTelegramGateway(private val context: Context) : TelegramGateway {
         val archiveChats = sendRaw(TdApi.GetChats(TdApi.ChatListArchive(), 100)).getOrNull() as? TdApi.Chats
         archiveChats?.chatIds?.forEach { candidateChatIds.add(it) }
 
+        val pinnedSharedIds = settingsStore?.preferences?.first()?.pinnedSharedPeerIds ?: emptySet()
+        candidateChatIds.addAll(pinnedSharedIds)
+
         val privateChannels = mutableListOf<StoragePeer>()
+        val sharedGroups = mutableListOf<StoragePeer>()
         for (chatId in candidateChatIds) {
-            if (chatId == savedChatId) continue
+            if (chatId == savedChatId || chatId == 0L) continue
             val chat = sendRaw(TdApi.GetChat(chatId)).getOrNull() as? TdApi.Chat ?: continue
-            val type = chat.type
-            if (type is TdApi.ChatTypeSupergroup && type.isChannel) {
-                val sg = sendRaw(TdApi.GetSupergroup(type.supergroupId)).getOrNull() as? TdApi.Supergroup
-                val isCreator = sg?.status is TdApi.ChatMemberStatusCreator
-                val activeUsernames = sg?.usernames?.activeUsernames?.toList()
-                if (isCreatorOwnedPrivateChannel(type.isChannel, isCreator, activeUsernames)) {
-                    privateChannels.add(
-                        StoragePeer(
-                            peerId = chat.id,
-                            title = chat.title.ifBlank { "Private Channel" },
-                            type = PeerType.PRIVATE_CHANNEL,
-                            username = null
-                        )
-                    )
+            when (val type = chat.type) {
+                is TdApi.ChatTypeSupergroup -> {
+                    val sg = sendRaw(TdApi.GetSupergroup(type.supergroupId)).getOrNull() as? TdApi.Supergroup ?: continue
+                    val activeUsernames = sg.usernames?.activeUsernames?.toList()
+                    if (type.isChannel) {
+                        val isCreator = sg.status is TdApi.ChatMemberStatusCreator
+                        if (isCreatorOwnedPrivateChannel(true, isCreator, activeUsernames)) {
+                            privateChannels.add(
+                                StoragePeer(
+                                    peerId = chat.id,
+                                    title = chat.title.ifBlank { "Private Channel" },
+                                    type = PeerType.PRIVATE_CHANNEL,
+                                    username = null
+                                )
+                            )
+                        }
+                    } else {
+                        val isActiveMember = sg.status is TdApi.ChatMemberStatusCreator ||
+                            sg.status is TdApi.ChatMemberStatusAdministrator ||
+                            sg.status is TdApi.ChatMemberStatusMember
+                        if (isActiveMember && activeUsernames.isNullOrEmpty()) {
+                            val description = if (pinnedSharedIds.contains(chat.id)) {
+                                SHARED_CLOUD_TAG
+                            } else {
+                                (sendRaw(TdApi.GetSupergroupFullInfo(type.supergroupId)).getOrNull()
+                                    as? TdApi.SupergroupFullInfo)?.description
+                            }
+                            if (
+                                isSharedCloudSupergroup(
+                                    isChannel = false,
+                                    isActiveMember = true,
+                                    activeUsernames = activeUsernames,
+                                    description = description,
+                                    chatId = chat.id,
+                                    pinnedSharedPeerIds = pinnedSharedIds
+                                )
+                            ) {
+                                sharedGroups.add(
+                                    StoragePeer(
+                                        peerId = chat.id,
+                                        title = chat.title.ifBlank { "Shared Cloud" },
+                                        type = PeerType.SHARED_GROUP,
+                                        username = null
+                                    )
+                                )
+                            }
+                        }
+                    }
                 }
+                is TdApi.ChatTypeBasicGroup -> {
+                    if (pinnedSharedIds.contains(chat.id)) {
+                        sharedGroups.add(
+                            StoragePeer(
+                                peerId = chat.id,
+                                title = chat.title.ifBlank { "Shared Cloud" },
+                                type = PeerType.SHARED_GROUP,
+                                username = null
+                            )
+                        )
+                    }
+                }
+                else -> Unit
             }
         }
 
         resultPeers.addAll(privateChannels.sortedBy { it.title.lowercase() })
+        resultPeers.addAll(sharedGroups.sortedBy { it.title.lowercase() })
         _availablePeers.value = resultPeers
         return resultPeers
     }
@@ -345,6 +403,166 @@ class TdLibTelegramGateway(private val context: Context) : TelegramGateway {
             _availablePeers.value = refreshed + created
         }
         return Result.success(created)
+    }
+
+    override suspend fun createSharedCloudGroup(title: String): Result<StoragePeer> {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Shared Cloud name cannot be empty"))
+        }
+        val req = TdApi.CreateNewSupergroupChat(
+            cleanTitle,
+            false,          // isForum
+            false,          // isChannel = false -> Private Supergroup where members can upload/download
+            SHARED_CLOUD_TAG,
+            null,           // location
+            0,              // messageAutoDeleteTime
+            false           // forImport
+        )
+        val res = sendRaw(req)
+        if (res.isFailure) {
+            return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Unable to create Shared Cloud group"))
+        }
+        val chat = res.getOrNull() as? TdApi.Chat
+            ?: return Result.failure(IllegalStateException("Unexpected group response"))
+
+        // Ensure all members can upload media & documents and sync pinned metadata
+        runCatching {
+            val perms = TdApi.ChatPermissions().apply {
+                canSendBasicMessages = true
+                canSendAudios = true
+                canSendDocuments = true
+                canSendPhotos = true
+                canSendVideos = true
+                canSendVideoNotes = true
+                canSendVoiceNotes = true
+                canSendPolls = false
+                canSendOtherMessages = true
+                canAddLinkPreviews = true
+                canReactToMessages = true
+                canEditTag = false
+                canChangeInfo = false
+                canInviteUsers = true
+                canPinMessages = true
+                canCreateTopics = false
+            }
+            sendRaw(TdApi.SetChatPermissions(chat.id, perms))
+        }
+
+        settingsStore?.addPinnedSharedPeer(chat.id)
+        val created = StoragePeer(
+            peerId = chat.id,
+            title = chat.title.ifBlank { cleanTitle },
+            type = PeerType.SHARED_GROUP,
+            username = null
+        )
+        val refreshed = refreshPeers()
+        if (refreshed.none { it.peerId == created.peerId }) {
+            _availablePeers.value = refreshed + created
+        }
+        return Result.success(created)
+    }
+
+    override suspend fun joinSharedCloudByInviteLink(inviteLink: String): Result<StoragePeer> {
+        val raw = inviteLink.trim()
+        if (raw.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Invite link cannot be empty"))
+        }
+        val normalized = if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
+            raw
+        } else if (raw.startsWith("t.me/", ignoreCase = true) || raw.startsWith("telegram.me/", ignoreCase = true)) {
+            "https://$raw"
+        } else {
+            raw
+        }
+
+        val checkRes = sendRaw(TdApi.CheckChatInviteLink(normalized))
+        val info = checkRes.getOrNull() as? TdApi.ChatInviteLinkInfo
+        if (info != null) {
+            if (info.type is TdApi.InviteLinkChatTypeChannel) {
+                return Result.failure(IllegalStateException("This invite link points to a read-only channel, not a Shared Cloud group"))
+            }
+            if (info.chatId != 0L) {
+                settingsStore?.addPinnedSharedPeer(info.chatId)
+                val chat = sendRaw(TdApi.GetChat(info.chatId)).getOrNull() as? TdApi.Chat
+                val joined = StoragePeer(
+                    peerId = info.chatId,
+                    title = chat?.title?.ifBlank { info.title } ?: info.title.ifBlank { "Shared Cloud" },
+                    type = PeerType.SHARED_GROUP,
+                    username = null
+                )
+                refreshPeers()
+                return Result.success(joined)
+            }
+        }
+
+        val joinRes = sendRaw(TdApi.JoinChatByInviteLink(normalized))
+        if (joinRes.isFailure) {
+            return Result.failure(joinRes.exceptionOrNull() ?: IllegalStateException("Unable to join Shared Cloud"))
+        }
+        val joinObj = joinRes.getOrNull()
+        return when (joinObj) {
+            is TdApi.ChatJoinResultSuccess -> {
+                val chatId = joinObj.chatId
+                settingsStore?.addPinnedSharedPeer(chatId)
+                val chat = sendRaw(TdApi.GetChat(chatId)).getOrNull() as? TdApi.Chat
+                val peer = StoragePeer(
+                    peerId = chatId,
+                    title = chat?.title?.ifBlank { info?.title ?: "Shared Cloud" } ?: "Shared Cloud",
+                    type = PeerType.SHARED_GROUP,
+                    username = null
+                )
+                val refreshed = refreshPeers()
+                if (refreshed.none { it.peerId == peer.peerId }) {
+                    _availablePeers.value = refreshed + peer
+                }
+                Result.success(peer)
+            }
+            is TdApi.ChatJoinResultRequestSent -> {
+                Result.failure(IllegalStateException("Join request sent — please wait for group admin approval"))
+            }
+            else -> {
+                Result.failure(IllegalStateException("Unable to join via this invite link"))
+            }
+        }
+    }
+
+    override suspend fun getOrCreateInviteLink(peerId: Long): Result<String> {
+        val chat = sendRaw(TdApi.GetChat(peerId)).getOrNull() as? TdApi.Chat
+            ?: return Result.failure(IllegalStateException("Chat not found"))
+        val type = chat.type
+        if (type is TdApi.ChatTypeSupergroup) {
+            val full = sendRaw(TdApi.GetSupergroupFullInfo(type.supergroupId)).getOrNull() as? TdApi.SupergroupFullInfo
+            val existing = full?.inviteLink
+            if (existing != null && !existing.isRevoked && !existing.createsJoinRequest && existing.inviteLink.isNotBlank()) {
+                return Result.success(existing.inviteLink)
+            }
+        }
+        val created = sendRaw(TdApi.CreateChatInviteLink(peerId, "NexoCloud Shared", 0, 0, false))
+        return created.mapCatching { obj ->
+            val link = obj as? TdApi.ChatInviteLink ?: error("Unable to create invite link")
+            link.inviteLink.takeIf { it.isNotBlank() } ?: error("Empty invite link returned")
+        }
+    }
+
+    override suspend fun getPinnedMessageMedia(peerId: Long): Result<TelegramRemoteMedia?> {
+        val res = sendRaw(TdApi.GetChatPinnedMessage(peerId))
+        if (res.isFailure) {
+            val msg = res.exceptionOrNull()?.message.orEmpty()
+            if (msg.contains("not found", ignoreCase = true) || msg.contains("404")) {
+                return Result.success(null)
+            }
+            return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Failed to inspect pinned message"))
+        }
+        val pinned = res.getOrNull() as? TdApi.Message ?: return Result.success(null)
+        val media = extractRemoteMedia(pinned) ?: return Result.success(null)
+        val isMeta = media.fileName.contains("nexocloud_shared_meta", ignoreCase = true) ||
+            media.caption?.contains("#NexoCloudSharedMeta", ignoreCase = true) == true
+        return Result.success(if (isMeta) media else null)
+    }
+
+    override suspend fun pinMessage(peerId: Long, messageId: Long, disableNotification: Boolean): Result<Unit> {
+        return sendRaw(TdApi.PinChatMessage(peerId, messageId, disableNotification, false)).map { }
     }
 
     override suspend fun fetchHistoryBatch(
@@ -660,12 +878,27 @@ class TdLibTelegramGateway(private val context: Context) : TelegramGateway {
             }
         }
 
+        const val SHARED_CLOUD_TAG = "[NexoCloud:Shared]"
+
         fun isCreatorOwnedPrivateChannel(
             isChannel: Boolean,
             isCreator: Boolean,
             activeUsernames: List<String>?
         ): Boolean {
             return isChannel && isCreator && activeUsernames.isNullOrEmpty()
+        }
+
+        fun isSharedCloudSupergroup(
+            isChannel: Boolean,
+            isActiveMember: Boolean,
+            activeUsernames: List<String>?,
+            description: String?,
+            chatId: Long,
+            pinnedSharedPeerIds: Set<Long>
+        ): Boolean {
+            if (isChannel || !isActiveMember || !activeUsernames.isNullOrEmpty()) return false
+            val hasTag = description?.contains(SHARED_CLOUD_TAG, ignoreCase = true) == true
+            return hasTag || pinnedSharedPeerIds.contains(chatId)
         }
     }
 }

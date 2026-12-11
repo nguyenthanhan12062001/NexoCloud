@@ -41,6 +41,7 @@ import com.nexo.cloud.an.R
 import com.nexo.cloud.an.core.data.preferences.AppPreferences
 import com.nexo.cloud.an.core.model.AppUpdateInfo
 import com.nexo.cloud.an.core.model.GridSizeSetting
+import com.nexo.cloud.an.core.model.PeerType
 import com.nexo.cloud.an.core.model.StoragePeer
 import com.nexo.cloud.an.core.model.TelegramAuthState
 import com.nexo.cloud.an.core.model.ThemeMode
@@ -102,7 +103,12 @@ fun SettingsScreen(
     isRefreshingPeers: Boolean = false,
     isCreatingChannel: Boolean = false,
     onRefreshPeers: () -> Unit = {},
-    onCreatePrivateChannel: (String) -> Unit = {}
+    onCreatePrivateChannel: (String) -> Unit = {},
+    onCreateSharedCloud: (String) -> Unit = {},
+    onJoinSharedCloud: (String) -> Unit = {},
+    onRequestInviteLink: (StoragePeer) -> Unit = {},
+    onInviteActiveSharedPeer: () -> Unit = {},
+    onPublishSharedFolders: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -383,6 +389,24 @@ fun SettingsScreen(
                     trailingText = null,
                     onClick = onSyncNow
                 )
+                if (preferences.activePeerType == PeerType.SHARED_GROUP && isConnected) {
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Outlined.PersonAdd,
+                        iconTint = NexoColors.TintPhoto,
+                        title = stringResource(R.string.shared_invite_action),
+                        trailingText = preferences.activePeerTitle,
+                        onClick = onInviteActiveSharedPeer
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Outlined.CloudSync,
+                        iconTint = NexoColors.TintVideo,
+                        title = stringResource(R.string.shared_cloud_sync_meta),
+                        trailingText = null,
+                        onClick = onPublishSharedFolders
+                    )
+                }
             }
         }
 
@@ -830,6 +854,9 @@ fun SettingsScreen(
             isCreatingChannel = isCreatingChannel,
             onRefreshPeers = onRefreshPeers,
             onCreatePrivateChannel = onCreatePrivateChannel,
+            onCreateSharedCloud = onCreateSharedCloud,
+            onJoinSharedCloud = onJoinSharedCloud,
+            onRequestInviteLink = onRequestInviteLink,
             onSelectPeer = onSwitchPeer,
             onDismiss = { showPeerSheet = false }
         )

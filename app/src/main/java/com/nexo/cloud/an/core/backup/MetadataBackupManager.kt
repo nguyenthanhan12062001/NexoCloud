@@ -42,6 +42,7 @@ class MetadataBackupManager(
 
     private val autoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var scheduledAutoBackupJob: Job? = null
+    private var scheduledSharedSyncJob: Job? = null
 
     fun scheduleAutoBackupIfEnabled() {
         scheduledAutoBackupJob?.cancel()
@@ -53,6 +54,20 @@ class MetadataBackupManager(
             backupToSavedMessages().onSuccess {
                 settingsStore.setLastAutoMetadataBackupAt(System.currentTimeMillis())
             }
+        }
+    }
+
+    fun isSharedGroupPeer(peerId: Long): Boolean {
+        return gateway.availablePeers.value.any { it.peerId == peerId && it.type == PeerType.SHARED_GROUP }
+    }
+
+    fun scheduleSharedMetadataPublishIfSharedPeer(peerId: Long) {
+        if (peerId == 0L || !isSharedGroupPeer(peerId)) return
+        scheduledSharedSyncJob?.cancel()
+        scheduledSharedSyncJob = autoScope.launch {
+            delay(3500L)
+            if (gateway.authState.value !is TelegramAuthState.Connected) return@launch
+            publishSharedMetadataToPeer(peerId)
         }
     }
 
@@ -177,6 +192,121 @@ class MetadataBackupManager(
                             fileName = item.displayFileName,
                             folderId = item.folderId,
                             isFavorite = item.isFavorite,
+                            tagsCsv = item.tagsCsv
+                        )
+                    )
+                    appliedCount++
+                }
+            }
+            appliedCount
+        }
+    }
+
+    suspend fun buildPeerMetadataJson(peerId: Long): String {
+        val peerRef = gateway.availablePeers.value
+            .filter { it.peerId == peerId }
+            .map { BackupPeerRef(it.peerId, it.title, it.type.name) }
+        val peerFolders = folderDao.getFoldersForPeerSnapshot(peerId)
+            .filter { !it.isVault }
+            .map {
+                BackupFolderRecord(
+                    folderId = it.folderId,
+                    telegramPeerId = it.telegramPeerId,
+                    folderName = it.folderName,
+                    parentFolderId = it.parentFolderId,
+                    colorKey = it.colorKey,
+                    createdAt = it.createdAt,
+                    isVault = false
+                )
+            }
+        val validFolderIds = peerFolders.map { it.folderId }.toSet()
+        val peerFiles = fileDao.getAllForPeerSnapshot(peerId)
+            .filter { it.folderId == null || validFolderIds.contains(it.folderId) }
+            .map {
+                BackupFileOverride(
+                    clientFileId = it.clientFileId,
+                    telegramPeerId = it.telegramPeerId,
+                    telegramMessageId = it.telegramMessageId,
+                    displayFileName = it.fileName,
+                    folderId = it.folderId,
+                    isFavorite = false,
+                    tagsCsv = it.tagsCsv
+                )
+            }
+        val payload = BackupPayloadV1(
+            schemaVersion = 1,
+            exportedAt = System.currentTimeMillis(),
+            peers = peerRef,
+            folders = peerFolders,
+            fileOverrides = peerFiles
+        )
+        return json.encodeToString(payload)
+    }
+
+    suspend fun publishSharedMetadataToPeer(peerId: Long): Result<Unit> {
+        if (peerId == 0L) return Result.failure(IllegalArgumentException("Invalid peer"))
+        val raw = buildPeerMetadataJson(peerId)
+        val tempFile = File(context.cacheDir, "nexocloud_shared_meta_${peerId}.json")
+        tempFile.writeText(raw)
+        val uploaded = gateway.uploadMediaToPeer(
+            peerId = peerId,
+            localPath = tempFile.absolutePath,
+            fileName = "nexocloud_shared_meta.json",
+            mimeType = "application/json",
+            caption = "#NexoCloudSharedMeta v1"
+        )
+        runCatching { tempFile.delete() }
+        val msg = uploaded.getOrElse { return Result.failure(it) }
+        gateway.pinMessage(peerId, msg.telegramMessageId, disableNotification = true)
+        activityDao.insert(
+            ActivityEntity(
+                activityId = UUID.randomUUID().toString(),
+                telegramPeerId = peerId,
+                title = "Published shared folder tree",
+                type = "SYNC",
+                timestamp = System.currentTimeMillis()
+            )
+        )
+        return Result.success(Unit)
+    }
+
+    suspend fun pullSharedMetadataFromPeer(peerId: Long): Result<Int> {
+        if (peerId == 0L) return Result.success(0)
+        val remote = gateway.getPinnedMessageMedia(peerId).getOrElse { return Result.failure(it) }
+            ?: return Result.success(0)
+        val localPath = gateway.downloadTelegramFile(remote.telegramFileId, priority = 32)
+            .getOrElse { return Result.failure(it) }
+        val raw = File(localPath).readText()
+        return applyBackupJsonForPeer(peerId, raw)
+    }
+
+    suspend fun applyBackupJsonForPeer(peerId: Long, raw: String): Result<Int> {
+        return runCatching {
+            val payload = json.decodeFromString<BackupPayloadV1>(raw)
+            val folders = payload.folders
+                .filter { it.telegramPeerId == peerId && !it.isVault }
+                .map {
+                    FolderEntity(
+                        folderId = it.folderId,
+                        telegramPeerId = peerId,
+                        folderName = it.folderName,
+                        parentFolderId = it.parentFolderId,
+                        colorKey = it.colorKey,
+                        createdAt = it.createdAt,
+                        isVault = false
+                    )
+                }
+            if (folders.isNotEmpty()) {
+                folderDao.upsertAll(folders)
+            }
+            var appliedCount = 0
+            for (item in payload.fileOverrides.filter { it.telegramPeerId == peerId }) {
+                val existing = fileDao.getByTelegramRef(peerId, item.telegramMessageId)
+                if (existing != null) {
+                    fileDao.upsert(
+                        existing.copy(
+                            fileName = item.displayFileName,
+                            folderId = item.folderId,
                             tagsCsv = item.tagsCsv
                         )
                     )

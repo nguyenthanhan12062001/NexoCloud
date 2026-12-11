@@ -49,13 +49,19 @@ import com.nexo.cloud.an.core.model.TelegramAuthState
 import com.nexo.cloud.an.core.model.TransferStatus
 import com.nexo.cloud.an.core.security.BiometricHelper
 import com.nexo.cloud.an.core.transfer.TransferUserNotice
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import com.nexo.cloud.an.core.util.BackgroundPermissionHelper
 import com.nexo.cloud.an.ui.components.AppLockOverlayScreen
 import com.nexo.cloud.an.ui.components.BackgroundPermissionPromptDialog
+import androidx.core.content.IntentCompat
+import com.nexo.cloud.an.ui.components.SharedInviteLinkDialog
 import com.nexo.cloud.an.ui.components.UpdateCheckDialog
 import com.nexo.cloud.an.ui.screens.*
 import com.nexo.cloud.an.ui.theme.NexoCloudTheme
 import com.nexo.cloud.an.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -68,11 +74,46 @@ sealed interface NexoRoute {
 }
 
 class MainActivity : AppCompatActivity() {
+
+    private val incomingSharedUris = MutableStateFlow<List<Uri>>(emptyList())
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractSharedUris(intent)?.let { incomingSharedUris.value = it }
+    }
+
+    private fun extractSharedUris(intent: Intent?): List<Uri>? {
+        if (intent == null) return null
+        val uris = LinkedHashSet<Uri>()
+        when (intent.action) {
+            Intent.ACTION_SEND -> {
+                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let {
+                    uris.add(it)
+                }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.forEach {
+                    uris.add(it)
+                }
+            }
+        }
+        val clip = intent.clipData
+        if (uris.isEmpty() && clip != null) {
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { uris.add(it) }
+            }
+        }
+        return uris.takeIf { it.isNotEmpty() }?.toList()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        extractSharedUris(intent)?.let { incomingSharedUris.value = it }
         setContent {
             val vm: MainViewModel = viewModel()
+            val sharedUris by incomingSharedUris.collectAsStateWithLifecycle()
             val preferences by vm.preferences.collectAsStateWithLifecycle()
             val appLocked by vm.appLocked.collectAsStateWithLifecycle()
             val vaultUnlocked by vm.vaultUnlocked.collectAsStateWithLifecycle()
@@ -93,6 +134,7 @@ class MainActivity : AppCompatActivity() {
             val totalCount by vm.totalCount.collectAsStateWithLifecycle()
             val recentActivities by vm.recentActivities.collectAsStateWithLifecycle()
             val transfers by vm.transfers.collectAsStateWithLifecycle()
+            val isNetworkAvailable by vm.isNetworkAvailable.collectAsStateWithLifecycle()
             val pendingUploads by vm.pendingUploadItems.collectAsStateWithLifecycle()
             val cacheSizeBytes by vm.cacheSizeBytes.collectAsStateWithLifecycle()
             val deviceStorage by vm.deviceStorage.collectAsStateWithLifecycle()
@@ -101,6 +143,7 @@ class MainActivity : AppCompatActivity() {
             val availableUpdate by vm.availableUpdate.collectAsStateWithLifecycle()
             val isRefreshingPeers by vm.isRefreshingPeers.collectAsStateWithLifecycle()
             val isCreatingChannel by vm.isCreatingChannel.collectAsStateWithLifecycle()
+            val sharedInviteInfo by vm.sharedInviteInfo.collectAsStateWithLifecycle()
 
             val lifecycleOwner = LocalLifecycleOwner.current
             var hasNotifPerm by remember {
@@ -245,6 +288,18 @@ class MainActivity : AppCompatActivity() {
                         contract = ActivityResultContracts.PickMultipleVisualMedia()
                     ) { uris ->
                         if (uris.isNotEmpty()) {
+                            vm.prepareUploadUris(uris)
+                            navController.navigate(NexoRoute.Files) {
+                                popUpTo(NexoRoute.Home) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+
+                    LaunchedEffect(sharedUris) {
+                        if (sharedUris.isNotEmpty()) {
+                            val uris = sharedUris
+                            incomingSharedUris.value = emptyList()
                             vm.prepareUploadUris(uris)
                             navController.navigate(NexoRoute.Files) {
                                 popUpTo(NexoRoute.Home) { inclusive = false }
@@ -429,6 +484,10 @@ class MainActivity : AppCompatActivity() {
                                         isCreatingChannel = isCreatingChannel,
                                         onRefreshPeers = { vm.refreshPeers() },
                                         onCreatePrivateChannel = { title -> vm.createPrivateChannel(title) },
+                                        onCreateSharedCloud = { title -> vm.createSharedCloudGroup(title) },
+                                        onJoinSharedCloud = { link -> vm.joinSharedCloudByInviteLink(link) },
+                                        onRequestInviteLink = { peer -> vm.requestInviteLink(peer.peerId, peer.title) },
+                                        onInviteActiveSharedPeer = { vm.requestInviteLinkForActivePeer() },
                                         onQuickUploadClick = {
                                             quickUploadPickerLauncher.launch(
                                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
@@ -508,22 +567,30 @@ class MainActivity : AppCompatActivity() {
                                         isRefreshingPeers = isRefreshingPeers,
                                         isCreatingChannel = isCreatingChannel,
                                         onRefreshPeers = { vm.refreshPeers() },
-                                        onCreatePrivateChannel = { title -> vm.createPrivateChannel(title) }
+                                        onCreatePrivateChannel = { title -> vm.createPrivateChannel(title) },
+                                        onCreateSharedCloud = { title -> vm.createSharedCloudGroup(title) },
+                                        onJoinSharedCloud = { link -> vm.joinSharedCloudByInviteLink(link) },
+                                        onRequestInviteLink = { peer -> vm.requestInviteLink(peer.peerId, peer.title) },
+                                        onInviteActiveSharedPeer = { vm.requestInviteLinkForActivePeer() },
+                                        onPublishSharedFolders = { vm.publishSharedMetadataForActivePeer() }
                                     )
                                 }
                                 composable<NexoRoute.Transfers> {
                                     TransfersScreen(
                                         transfers = transfers,
+                                        isNetworkAvailable = isNetworkAvailable,
                                         showDiscoveryBanner = showDiscovery && preferences.featureDiscoveryStep == 2,
                                         onDismissDiscovery = { vm.advanceFeatureDiscovery(2) },
                                         onSkipDiscovery = { vm.dismissFeatureDiscovery() },
                                         onPause = { vm.pauseTransfer(it) },
                                         onResumeOrRetry = { vm.resumeOrRetryTransfer(it) },
+                                        onPauseAll = { vm.pauseAllTransfers() },
+                                        onRetryAllFailed = { vm.retryAllFailedTransfers() },
                                         onCancel = { vm.cancelTransfer(it) },
-                                         onClearActive = { vm.clearActiveTransfers() },
-                                         onClearCompleted = { vm.clearCompletedTransfers() },
-                                         onClearFailed = { vm.clearFailedTransfers() },
-                                         onClearFinished = { vm.clearFinishedTransfers() }
+                                        onClearActive = { vm.clearActiveTransfers() },
+                                        onClearCompleted = { vm.clearCompletedTransfers() },
+                                        onClearFailed = { vm.clearFailedTransfers() },
+                                        onClearFinished = { vm.clearFinishedTransfers() }
                                     )
                                 }
                                 composable<NexoRoute.Settings> {
@@ -574,7 +641,12 @@ class MainActivity : AppCompatActivity() {
                                         isRefreshingPeers = isRefreshingPeers,
                                         isCreatingChannel = isCreatingChannel,
                                         onRefreshPeers = { vm.refreshPeers() },
-                                        onCreatePrivateChannel = { title -> vm.createPrivateChannel(title) }
+                                        onCreatePrivateChannel = { title -> vm.createPrivateChannel(title) },
+                                        onCreateSharedCloud = { title -> vm.createSharedCloudGroup(title) },
+                                        onJoinSharedCloud = { link -> vm.joinSharedCloudByInviteLink(link) },
+                                        onRequestInviteLink = { peer -> vm.requestInviteLink(peer.peerId, peer.title) },
+                                        onInviteActiveSharedPeer = { vm.requestInviteLinkForActivePeer() },
+                                        onPublishSharedFolders = { vm.publishSharedMetadataForActivePeer() }
                                     )
                                 }
                                 composable<NexoRoute.Preview> { entry ->
@@ -631,6 +703,34 @@ class MainActivity : AppCompatActivity() {
                                 BackgroundPermissionHelper.openBatteryOptimizationSettings(this@MainActivity)
                             },
                             onDismiss = { showBackgroundPermDialog = false }
+                        )
+                    }
+
+                    sharedInviteInfo?.let { invite ->
+                        SharedInviteLinkDialog(
+                            peerTitle = invite.peerTitle,
+                            inviteLink = invite.inviteLink,
+                            onCopy = {
+                                val clipboard = getSystemService(ClipboardManager::class.java)
+                                clipboard?.setPrimaryClip(ClipData.newPlainText("NexoCloud Invite", invite.inviteLink))
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    getString(R.string.shared_invite_copied),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                vm.dismissInviteDialog()
+                            },
+                            onShare = {
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, invite.inviteLink)
+                                }
+                                runCatching {
+                                    startActivity(Intent.createChooser(shareIntent, invite.peerTitle))
+                                }
+                                vm.dismissInviteDialog()
+                            },
+                            onDismiss = { vm.dismissInviteDialog() }
                         )
                     }
                 }

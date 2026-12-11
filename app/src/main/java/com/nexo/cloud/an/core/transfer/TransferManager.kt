@@ -4,12 +4,16 @@ import android.app.RecoverableSecurityException
 import android.content.ContentUris
 import android.content.Context
 import android.content.IntentSender
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import com.nexo.cloud.an.R
 import com.nexo.cloud.an.core.data.local.ActivityDao
 import com.nexo.cloud.an.core.data.local.ActivityEntity
 import com.nexo.cloud.an.core.data.local.FileDao
@@ -23,13 +27,17 @@ import com.nexo.cloud.an.core.telegram.TdLibTelegramGateway
 import com.nexo.cloud.an.core.telegram.TelegramGateway
 import com.nexo.cloud.an.core.util.HashUtils
 import com.nexo.cloud.an.core.util.ThumbnailHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -61,11 +69,19 @@ class TransferManager(
     private val concurrencyLimit = Semaphore(2)
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val lastProgressTick = ConcurrentHashMap<Int, Pair<Long, Long>>() // tdFileId -> (timeMs, bytes)
+    private val networkInterruptedTaskIds = ConcurrentHashMap.newKeySet<String>()
 
     private val _notices = MutableSharedFlow<TransferUserNotice>(extraBufferCapacity = 16)
     val notices: SharedFlow<TransferUserNotice> = _notices.asSharedFlow()
 
+    private val connectivityManager =
+        context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    private val _isNetworkAvailable = MutableStateFlow(checkCurrentNetworkAvailable())
+    val isNetworkAvailable: StateFlow<Boolean> = _isNetworkAvailable.asStateFlow()
+
     init {
+        registerNetworkObserver()
+
         // Track real-time TDLib upload/download bytes & speed per tdFileId
         scope.launch {
             gateway.fileProgressEvents.collect { event ->
@@ -164,6 +180,7 @@ class TransferManager(
                 }
             }
         }
+        TransferForegroundService.start(context)
 
         if (skippedDuplicates > 0) {
             _notices.emit(TransferUserNotice.Info("Skipped $skippedDuplicates duplicate file(s)"))
@@ -203,6 +220,7 @@ class TransferManager(
         )
         transferDao.upsert(task)
         launchDownloadJob(taskId, saveToUserDownloads)
+        TransferForegroundService.start(context)
         return Result.success(taskId)
     }
 
@@ -232,6 +250,7 @@ class TransferManager(
     fun resumeOrRetryTask(taskId: String) {
         scope.launch {
             val task = transferDao.getById(taskId) ?: return@launch
+            networkInterruptedTaskIds.remove(taskId)
             transferDao.updateProgress(
                 taskId = taskId,
                 status = TransferStatus.QUEUED,
@@ -246,12 +265,64 @@ class TransferManager(
             } else {
                 launchDownloadJob(taskId, saveToUserDownloads = true)
             }
+            TransferForegroundService.start(context)
+        }
+    }
+
+    fun pauseAllActiveTasks() {
+        scope.launch {
+            val active = transferDao.getByStatuses(listOf(TransferStatus.RUNNING, TransferStatus.QUEUED))
+            for (task in active) {
+                activeJobs.remove(task.taskId)?.cancel()
+                if (task.telegramFileId != 0) {
+                    if (task.type == TransferType.DOWNLOAD) {
+                        gateway.cancelTelegramDownload(task.telegramFileId)
+                    } else {
+                        gateway.cancelTelegramUpload(task.telegramFileId, task.telegramPeerId, task.telegramMessageId)
+                    }
+                }
+                transferDao.updateProgress(
+                    taskId = task.taskId,
+                    status = TransferStatus.PAUSED,
+                    bytes = task.bytesTransferred,
+                    total = task.totalBytes,
+                    speed = 0L,
+                    error = null,
+                    updatedAt = System.currentTimeMillis()
+                )
+            }
+        }
+    }
+
+    fun retryAllFailedTasks() {
+        scope.launch {
+            val failed = transferDao.getByStatuses(listOf(TransferStatus.FAILED, TransferStatus.CANCELLED))
+            if (failed.isEmpty()) return@launch
+            for (task in failed) {
+                networkInterruptedTaskIds.remove(task.taskId)
+                transferDao.updateProgress(
+                    taskId = task.taskId,
+                    status = TransferStatus.QUEUED,
+                    bytes = 0L,
+                    total = task.totalBytes,
+                    speed = 0L,
+                    error = null,
+                    updatedAt = System.currentTimeMillis()
+                )
+                if (task.type == TransferType.UPLOAD) {
+                    launchUploadJob(task.taskId)
+                } else {
+                    launchDownloadJob(task.taskId, saveToUserDownloads = true)
+                }
+            }
+            TransferForegroundService.start(context)
         }
     }
 
     fun cancelTask(taskId: String) {
         scope.launch {
             val task = transferDao.getById(taskId) ?: return@launch
+            networkInterruptedTaskIds.remove(taskId)
             activeJobs.remove(taskId)?.cancel()
             if (task.telegramFileId != 0) {
                 if (task.type == TransferType.DOWNLOAD) {
@@ -282,11 +353,90 @@ class TransferManager(
     }
 
     suspend fun clearFailedTasks() {
+        networkInterruptedTaskIds.clear()
         transferDao.clearFailed()
     }
 
     suspend fun clearFinishedTasks() {
         transferDao.clearFinished()
+    }
+
+    private fun checkCurrentNetworkAvailable(): Boolean {
+        val cm = connectivityManager ?: return true
+        val active = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(active) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun registerNetworkObserver() {
+        val cm = connectivityManager ?: return
+        runCatching {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    val wasOffline = !_isNetworkAvailable.value
+                    _isNetworkAvailable.value = true
+                    if (wasOffline) {
+                        autoRetryNetworkInterruptedTasks()
+                    }
+                }
+
+                override fun onLost(network: Network) {
+                    _isNetworkAvailable.value = checkCurrentNetworkAvailable()
+                }
+            })
+        }
+    }
+
+    private fun autoRetryNetworkInterruptedTasks() {
+        scope.launch {
+            val toRetry = networkInterruptedTaskIds.toList()
+            if (toRetry.isEmpty()) return@launch
+            var retriedAny = false
+            for (taskId in toRetry) {
+                val task = transferDao.getById(taskId)
+                if (task != null && task.status == TransferStatus.FAILED) {
+                    networkInterruptedTaskIds.remove(taskId)
+                    transferDao.updateProgress(
+                        taskId = taskId,
+                        status = TransferStatus.QUEUED,
+                        bytes = 0L,
+                        total = task.totalBytes,
+                        speed = 0L,
+                        error = null,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    if (task.type == TransferType.UPLOAD) {
+                        launchUploadJob(taskId)
+                    } else {
+                        launchDownloadJob(taskId, saveToUserDownloads = true)
+                    }
+                    retriedAny = true
+                } else {
+                    networkInterruptedTaskIds.remove(taskId)
+                }
+            }
+            if (retriedAny) {
+                TransferForegroundService.start(context)
+            }
+        }
+    }
+
+    private fun isNetworkError(err: Throwable?, message: String?): Boolean {
+        if (!_isNetworkAvailable.value) return true
+        if (err is java.net.UnknownHostException ||
+            err is java.io.InterruptedIOException ||
+            err is java.net.SocketTimeoutException ||
+            err is java.net.ConnectException
+        ) {
+            return true
+        }
+        val msg = (message ?: err?.message).orEmpty().lowercase()
+        return msg.contains("network") ||
+            msg.contains("timeout") ||
+            msg.contains("timed out") ||
+            msg.contains("connection") ||
+            msg.contains("unreachable") ||
+            msg.contains("host")
     }
 
     private fun launchUploadJob(taskId: String) {
@@ -336,7 +486,11 @@ class TransferManager(
                     )
 
                     if (uploadResult.isFailure) {
-                        val err = uploadResult.exceptionOrNull()?.message ?: "Upload failed"
+                        val ex = uploadResult.exceptionOrNull()
+                        val rawErr = ex?.message ?: "Upload failed"
+                        val netErr = isNetworkError(ex, rawErr)
+                        if (netErr) networkInterruptedTaskIds.add(taskId)
+                        val err = if (netErr) context.getString(R.string.transfer_error_network) else rawErr
                         transferDao.updateProgress(
                             taskId, TransferStatus.FAILED, task.bytesTransferred, task.totalBytes, 0L,
                             err, System.currentTimeMillis()
@@ -411,13 +565,16 @@ class TransferManager(
                         )
                     )
                 } catch (e: Throwable) {
+                    if (e is CancellationException) throw e
                     val currentTask = transferDao.getById(taskId)
                     val bytes = currentTask?.bytesTransferred ?: 0L
                     val total = currentTask?.totalBytes ?: 1L
-                    val err = if (e is java.net.UnknownHostException || e is java.io.InterruptedIOException || e is java.net.SocketTimeoutException) {
-                        "Mất kết nối mạng hoặc quá thời gian chờ"
+                    val netErr = isNetworkError(e, e.message)
+                    if (netErr) networkInterruptedTaskIds.add(taskId)
+                    val err = if (netErr) {
+                        context.getString(R.string.transfer_error_network)
                     } else {
-                        e.message ?: "Lỗi tải lên"
+                        e.message ?: "Upload failed"
                     }
                     transferDao.updateProgress(
                         taskId, TransferStatus.FAILED, bytes, total, 0L,
@@ -454,11 +611,21 @@ class TransferManager(
                     // Mandatory: verify exact message (telegramPeerId + telegramMessageId) and extract media
                     val remoteRes = gateway.retrieveMessageMedia(record.telegramPeerId, record.telegramMessageId)
                     if (remoteRes.isFailure) {
-                        fileDao.updateLinkStatus(record.clientFileId, LinkStatus.MISSING_ON_CLOUD)
-                        transferDao.updateProgress(
-                            taskId, TransferStatus.FAILED, 0L, record.fileSize, 0L,
-                            "Source message unavailable on Telegram", System.currentTimeMillis()
-                        )
+                        val ex = remoteRes.exceptionOrNull()
+                        val netErr = isNetworkError(ex, ex?.message)
+                        if (netErr) {
+                            networkInterruptedTaskIds.add(taskId)
+                            transferDao.updateProgress(
+                                taskId, TransferStatus.FAILED, 0L, record.fileSize, 0L,
+                                context.getString(R.string.transfer_error_network), System.currentTimeMillis()
+                            )
+                        } else {
+                            fileDao.updateLinkStatus(record.clientFileId, LinkStatus.MISSING_ON_CLOUD)
+                            transferDao.updateProgress(
+                                taskId, TransferStatus.FAILED, 0L, record.fileSize, 0L,
+                                "Source message unavailable on Telegram", System.currentTimeMillis()
+                            )
+                        }
                         return@withPermit
                     }
 
@@ -467,7 +634,11 @@ class TransferManager(
 
                     val dlRes = gateway.downloadTelegramFile(remote.telegramFileId, priority = 32)
                     if (dlRes.isFailure) {
-                        val err = dlRes.exceptionOrNull()?.message ?: "Download failed"
+                        val ex = dlRes.exceptionOrNull()
+                        val rawErr = ex?.message ?: "Download failed"
+                        val netErr = isNetworkError(ex, rawErr)
+                        if (netErr) networkInterruptedTaskIds.add(taskId)
+                        val err = if (netErr) context.getString(R.string.transfer_error_network) else rawErr
                         transferDao.updateProgress(
                             taskId, TransferStatus.FAILED, task.bytesTransferred, record.fileSize, 0L,
                             err, System.currentTimeMillis()
@@ -522,13 +693,16 @@ class TransferManager(
                         )
                     }
                 } catch (e: Throwable) {
+                    if (e is CancellationException) throw e
                     val currentTask = transferDao.getById(taskId)
                     val bytes = currentTask?.bytesTransferred ?: 0L
                     val total = currentTask?.totalBytes ?: 1L
-                    val err = if (e is java.net.UnknownHostException || e is java.io.InterruptedIOException || e is java.net.SocketTimeoutException) {
-                        "Mất kết nối mạng hoặc quá thời gian chờ"
+                    val netErr = isNetworkError(e, e.message)
+                    if (netErr) networkInterruptedTaskIds.add(taskId)
+                    val err = if (netErr) {
+                        context.getString(R.string.transfer_error_network)
                     } else {
-                        e.message ?: "Lỗi tải xuống"
+                        e.message ?: "Download failed"
                     }
                     transferDao.updateProgress(
                         taskId, TransferStatus.FAILED, bytes, total, 0L,

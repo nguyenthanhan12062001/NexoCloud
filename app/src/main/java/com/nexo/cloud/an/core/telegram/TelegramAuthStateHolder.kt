@@ -1,6 +1,8 @@
 package com.nexo.cloud.an.core.telegram
 
+import com.nexo.cloud.an.core.backup.MetadataBackupManager
 import com.nexo.cloud.an.core.data.preferences.SettingsStore
+import com.nexo.cloud.an.core.model.PeerType
 import com.nexo.cloud.an.core.model.TelegramAuthState
 import com.nexo.cloud.an.core.sync.SyncEngine
 import kotlinx.coroutines.CoroutineScope
@@ -20,7 +22,8 @@ object TelegramAuthStateHolder {
     fun bindAutoPeerSelection(
         gateway: TelegramGateway,
         settingsStore: SettingsStore,
-        syncEngine: SyncEngine
+        syncEngine: SyncEngine,
+        backupManager: MetadataBackupManager? = null
     ) {
         scope.launch {
             combine(gateway.authState, gateway.availablePeers) { auth, peers -> auth to peers }
@@ -39,7 +42,10 @@ object TelegramAuthStateHolder {
                         }
                         if (lastAutoSyncedPeerId != target.peerId) {
                             lastAutoSyncedPeerId = target.peerId
-                            syncEngine.syncPeer(target.peerId, fullRescan = false)
+                            val res = syncEngine.syncPeer(target.peerId, fullRescan = false)
+                            if (res.isSuccess && target.type == PeerType.SHARED_GROUP) {
+                                backupManager?.pullSharedMetadataFromPeer(target.peerId)
+                            }
                         }
                     }
                 }

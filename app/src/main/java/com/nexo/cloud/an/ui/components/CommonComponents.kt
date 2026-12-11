@@ -339,10 +339,10 @@ fun PeerSwitcherPill(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
         ) {
             Icon(
-                imageVector = if (peerType == PeerType.SAVED_MESSAGES) {
-                    Icons.Outlined.BookmarkBorder
-                } else {
-                    Icons.Outlined.Lock
+                imageVector = when (peerType) {
+                    PeerType.SAVED_MESSAGES -> Icons.Outlined.BookmarkBorder
+                    PeerType.PRIVATE_CHANNEL -> Icons.Outlined.Lock
+                    PeerType.SHARED_GROUP -> Icons.Outlined.Groups
                 },
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
@@ -437,10 +437,18 @@ fun PeerPickerBottomSheet(
     isCreatingChannel: Boolean = false,
     onRefreshPeers: () -> Unit = {},
     onCreatePrivateChannel: (String) -> Unit = {},
+    onCreateSharedCloud: (String) -> Unit = {},
+    onJoinSharedCloud: (String) -> Unit = {},
+    onRequestInviteLink: (StoragePeer) -> Unit = {},
     onSelectPeer: (StoragePeer) -> Unit,
     onDismiss: () -> Unit
 ) {
     var showCreateChannelDialog by remember { mutableStateOf(false) }
+    var showCreateSharedDialog by remember { mutableStateOf(false) }
+    var showJoinSharedDialog by remember { mutableStateOf(false) }
+
+    val personalPeers = remember(peers) { peers.filter { it.type != PeerType.SHARED_GROUP } }
+    val sharedPeers = remember(peers) { peers.filter { it.type == PeerType.SHARED_GROUP } }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -457,7 +465,7 @@ fun PeerPickerBottomSheet(
                         style = MaterialTheme.typography.titleLarge
                     )
                     Text(
-                        text = stringResource(R.string.peer_creator_only_hint),
+                        text = stringResource(R.string.peer_picker_clean_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -495,66 +503,74 @@ fun PeerPickerBottomSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 320.dp)
+                        .heightIn(max = 340.dp)
                 ) {
-                    items(peers, key = { it.peerId }) { peer ->
-                        val selected = peer.peerId == activePeerId
-                        Surface(
-                            onClick = {
-                                onSelectPeer(peer)
-                                onDismiss()
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(14.dp)
+                    if (personalPeers.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = stringResource(R.string.peer_section_personal),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                        }
+                        items(personalPeers, key = { it.peerId }) { peer ->
+                            PeerListItemRow(
+                                peer = peer,
+                                selected = peer.peerId == activePeerId,
+                                onSelect = {
+                                    onSelectPeer(peer)
+                                    onDismiss()
+                                },
+                                onInviteClick = null
+                            )
+                        }
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(R.string.peer_section_shared),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+                    }
+                    if (sharedPeers.isEmpty()) {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
                             ) {
-                                Icon(
-                                    imageVector = if (peer.type == PeerType.SAVED_MESSAGES) {
-                                        Icons.Outlined.BookmarkBorder
-                                    } else {
-                                        Icons.Outlined.Lock
-                                    },
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
+                                Text(
+                                    text = stringResource(R.string.peer_shared_empty_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(14.dp)
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = peer.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = if (peer.type == PeerType.SAVED_MESSAGES) {
-                                            stringResource(R.string.peer_saved_messages)
-                                        } else {
-                                            stringResource(R.string.peer_private_channel_owned)
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                if (selected) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.CheckCircle,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
                             }
+                        }
+                    } else {
+                        items(sharedPeers, key = { it.peerId }) { peer ->
+                            PeerListItemRow(
+                                peer = peer,
+                                selected = peer.peerId == activePeerId,
+                                onSelect = {
+                                    onSelectPeer(peer)
+                                    onDismiss()
+                                },
+                                onInviteClick = { onRequestInviteLink(peer) }
+                            )
                         }
                     }
                 }
             }
             if (isConnected) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 OutlinedButton(
                     onClick = { showCreateChannelDialog = true },
                     enabled = !isCreatingChannel,
@@ -569,19 +585,70 @@ fun PeerPickerBottomSheet(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
                     } else {
                         Icon(
-                            imageVector = Icons.Outlined.Add,
+                            imageVector = Icons.Outlined.Lock,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.peer_create_channel_action),
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Button(
+                        onClick = { showCreateSharedDialog = true },
+                        enabled = !isCreatingChannel,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("peer_create_shared_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.GroupAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.peer_create_shared_action),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showJoinSharedDialog = true },
+                        enabled = !isCreatingChannel,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("peer_join_shared_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Link,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.peer_join_shared_action),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(20.dp))
@@ -598,6 +665,102 @@ fun PeerPickerBottomSheet(
             },
             onDismiss = { showCreateChannelDialog = false }
         )
+    }
+
+    if (showCreateSharedDialog) {
+        CreateSharedCloudDialog(
+            isCreating = isCreatingChannel,
+            onConfirm = { groupName ->
+                onCreateSharedCloud(groupName)
+                showCreateSharedDialog = false
+                onDismiss()
+            },
+            onDismiss = { showCreateSharedDialog = false }
+        )
+    }
+
+    if (showJoinSharedDialog) {
+        JoinSharedCloudDialog(
+            isJoining = isCreatingChannel,
+            onConfirm = { inviteLink ->
+                onJoinSharedCloud(inviteLink)
+                showJoinSharedDialog = false
+                onDismiss()
+            },
+            onDismiss = { showJoinSharedDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun PeerListItemRow(
+    peer: StoragePeer,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    onInviteClick: (() -> Unit)?
+) {
+    Surface(
+        onClick = onSelect,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Icon(
+                imageVector = when (peer.type) {
+                    PeerType.SAVED_MESSAGES -> Icons.Outlined.BookmarkBorder
+                    PeerType.PRIVATE_CHANNEL -> Icons.Outlined.Lock
+                    PeerType.SHARED_GROUP -> Icons.Outlined.Groups
+                },
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = peer.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = when (peer.type) {
+                        PeerType.SAVED_MESSAGES -> stringResource(R.string.peer_saved_messages)
+                        PeerType.PRIVATE_CHANNEL -> stringResource(R.string.peer_private_channel_owned)
+                        PeerType.SHARED_GROUP -> stringResource(R.string.peer_shared_group_subtitle)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (onInviteClick != null) {
+                IconButton(
+                    onClick = onInviteClick,
+                    modifier = Modifier.testTag("peer_invite_button_${peer.peerId}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Share,
+                        contentDescription = stringResource(R.string.shared_invite_action),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
     }
 }
 
@@ -643,6 +806,162 @@ fun CreatePrivateChannelDialog(
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isCreating) {
                 Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+@Composable
+fun CreateSharedCloudDialog(
+    isCreating: Boolean,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { if (!isCreating) onDismiss() },
+        title = { Text(stringResource(R.string.peer_create_shared_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.peer_create_shared_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    placeholder = { Text(stringResource(R.string.peer_create_shared_hint)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("peer_create_shared_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { if (title.isNotBlank()) onConfirm(title) },
+                enabled = title.isNotBlank() && !isCreating,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.testTag("peer_create_shared_confirm")
+            ) {
+                Text(stringResource(R.string.create))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isCreating) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+@Composable
+fun JoinSharedCloudDialog(
+    isJoining: Boolean,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var link by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { if (!isJoining) onDismiss() },
+        title = { Text(stringResource(R.string.peer_join_shared_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.peer_join_shared_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = link,
+                    onValueChange = { link = it },
+                    placeholder = { Text(stringResource(R.string.peer_join_shared_hint)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("peer_join_shared_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { if (link.isNotBlank()) onConfirm(link) },
+                enabled = link.isNotBlank() && !isJoining,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.testTag("peer_join_shared_confirm")
+            ) {
+                Text(stringResource(R.string.peer_join_button))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isJoining) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+@Composable
+fun SharedInviteLinkDialog(
+    peerTitle: String,
+    inviteLink: String,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.shared_invite_dialog_title, peerTitle)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.shared_invite_dialog_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = inviteLink,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onShare,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.testTag("shared_invite_share_button")
+            ) {
+                Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.shared_invite_share))
+            }
+        },
+        dismissButton = {
+            Row {
+                OutlinedButton(
+                    onClick = onCopy,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.testTag("shared_invite_copy_button")
+                ) {
+                    Text(stringResource(R.string.shared_invite_copy))
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
         }
     )

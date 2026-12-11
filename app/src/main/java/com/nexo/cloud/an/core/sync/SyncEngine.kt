@@ -189,6 +189,8 @@ class SyncEngine(
 
     private fun isInternalBackupFile(remote: TelegramRemoteMedia): Boolean {
         return remote.fileName.startsWith("nexocloud_metadata_backup", ignoreCase = true) ||
-            remote.caption?.contains("#NexoCloudBackup", ignoreCase = true) == true
+            remote.caption?.contains("#NexoCloudBackup", ignoreCase = true) == true ||
+            remote.fileName.startsWith("nexocloud_shared_meta", ignoreCase = true) ||
+            remote.caption?.contains("#NexoCloudSharedMeta", ignoreCase = true) == true
     }
 }

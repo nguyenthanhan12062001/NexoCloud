@@ -82,7 +82,19 @@ class LibraryRepository(
 
     suspend fun switchActivePeer(peer: StoragePeer) {
         settingsStore.setActivePeer(peer)
-        syncEngine.syncPeer(peer.peerId, fullRescan = false)
+        syncPeerAndSharedMetadata(peer.peerId, fullRescan = false)
+    }
+
+    suspend fun syncPeerAndSharedMetadata(peerId: Long, fullRescan: Boolean = false): Result<Int> {
+        val syncRes = syncEngine.syncPeer(peerId, fullRescan)
+        if (syncRes.isSuccess && backupManager.isSharedGroupPeer(peerId)) {
+            backupManager.pullSharedMetadataFromPeer(peerId)
+        }
+        return syncRes
+    }
+
+    suspend fun publishSharedMetadataNow(peerId: Long): Result<Unit> {
+        return backupManager.publishSharedMetadataToPeer(peerId)
     }
 
     suspend fun createFolder(
@@ -106,13 +118,16 @@ class LibraryRepository(
             )
         )
         backupManager.scheduleAutoBackupIfEnabled()
+        backupManager.scheduleSharedMetadataPublishIfSharedPeer(peerId)
     }
 
     suspend fun renameFolder(folderId: String, newName: String) {
         val trimmed = newName.trim()
         if (trimmed.isNotEmpty()) {
+            val folder = folderDao.getById(folderId)
             folderDao.rename(folderId, trimmed)
             backupManager.scheduleAutoBackupIfEnabled()
+            folder?.let { backupManager.scheduleSharedMetadataPublishIfSharedPeer(it.telegramPeerId) }
         }
     }
 
@@ -128,20 +143,25 @@ class LibraryRepository(
         }
         folderDao.deleteById(folderId)
         backupManager.scheduleAutoBackupIfEnabled()
+        backupManager.scheduleSharedMetadataPublishIfSharedPeer(peerId)
     }
 
     // Client-side metadata operations — never alter clientFileId or Telegram message link
     suspend fun renameFileClientOnly(clientFileId: String, newName: String) {
         val trimmed = newName.trim()
         if (trimmed.isNotEmpty()) {
+            val existing = fileDao.getById(clientFileId)
             fileDao.rename(clientFileId, trimmed)
             backupManager.scheduleAutoBackupIfEnabled()
+            existing?.let { backupManager.scheduleSharedMetadataPublishIfSharedPeer(it.telegramPeerId) }
         }
     }
 
     suspend fun moveFileClientOnly(clientFileId: String, targetFolderId: String?) {
+        val existing = fileDao.getById(clientFileId)
         fileDao.moveToFolder(clientFileId, targetFolderId)
         backupManager.scheduleAutoBackupIfEnabled()
+        existing?.let { backupManager.scheduleSharedMetadataPublishIfSharedPeer(it.telegramPeerId) }
     }
 
     suspend fun toggleFavorite(clientFileId: String, current: Boolean) {
@@ -155,8 +175,10 @@ class LibraryRepository(
             .filter { it.isNotEmpty() }
             .distinctBy { it.lowercase() }
             .joinToString(", ")
+        val existing = fileDao.getById(clientFileId)
         fileDao.setTags(clientFileId, cleaned)
         backupManager.scheduleAutoBackupIfEnabled()
+        existing?.let { backupManager.scheduleSharedMetadataPublishIfSharedPeer(it.telegramPeerId) }
     }
 
     suspend fun restoreFromTrash(clientFileId: String) {

@@ -4,6 +4,15 @@ Generated automatically from `version.json` and Git release history. Stable and 
 
 ## Stable Releases
 
+### v1.4.0 (code 7) — 2026-12-10
+- Channel: `stable` | Tag: `v1.4.0`
+- Multi-User Shared Cloud: create/join private Telegram supergroups (`[NexoCloud:Shared]`) without polluting the picker with regular chats, share invite links, and auto-sync virtual folder structure via pinned `nexocloud_shared_meta.json`.
+- Share-to-NexoCloud external upload integration (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`) and `TransferForegroundService` (`dataSync`) with live notification, batch Pause All / Retry All, and automatic network reconnect retry.
+
+### v1.3.1 (code 6) — 2026-12-09
+- Channel: `stable` | Tag: `v1.3.1`
+- Added per-tab cleanup actions in Transfers Hub and robust network-loss exception recovery.
+
 ### v1.3.0 (code 5) — 2026-12-09
 - Channel: `stable` | Tag: `v1.3.0`
 - Bento Cloud Modern UI overhaul (Home Bento Dashboard, unified Files Filter & Sort sheet, Segmented Transfers Hub with live NavigationBar badge, Settings Readiness Hub, custom 3D glassmorphic art, variable fonts) and MediaStore OS delete permission handling.

@@ -280,4 +280,38 @@
     <string name="settings_bg_health_title">Background Readiness</string>
     <string name="settings_bg_health_ok">Notifications &amp; unrestricted battery ready</string>
     <string name="settings_bg_health_needs_fix">Tap to allow background notifications &amp; battery</string>
+
+    <!-- Background Transfers & Network Recovery -->
+    <string name="transfer_clear_active">Clear queued</string>
+    <string name="transfer_clear_failed">Clear failed</string>
+    <string name="transfer_retry_all">Retry all</string>
+    <string name="transfer_pause_all">Pause all</string>
+    <string name="transfer_offline_banner">No internet connection — network failures will auto-retry when back online</string>
+    <string name="transfer_notif_title">NexoCloud • %1$d active transfer(s)</string>
+    <string name="transfer_notif_preparing">Preparing transfers…</string>
+    <string name="transfer_error_network">Network lost or timed out</string>
+
+    <!-- Shared Multi-User Cloud -->
+    <string name="peer_section_personal">Personal Cloud</string>
+    <string name="peer_section_shared">Shared Cloud (Groups)</string>
+    <string name="peer_picker_clean_hint">Only Personal Storage &amp; NexoCloud Shared Groups are shown</string>
+    <string name="peer_shared_group_subtitle">Shared Group • Members can upload &amp; download</string>
+    <string name="peer_shared_empty_hint">No Shared Cloud groups yet. Create one or join with an invite link.</string>
+    <string name="peer_create_shared_action">New Shared Cloud</string>
+    <string name="peer_join_shared_action">Join via Link</string>
+    <string name="peer_create_shared_title">New Shared Cloud Group</string>
+    <string name="peer_create_shared_desc">Creates a private Telegram group tagged [NexoCloud:Shared] where invited members can upload, download, and sync folders together.</string>
+    <string name="peer_create_shared_hint">e.g. Family Photos Cloud</string>
+    <string name="peer_join_shared_title">Join Shared Cloud</string>
+    <string name="peer_join_shared_desc">Paste the Telegram invite link shared by the group creator. Normal chats stay hidden.</string>
+    <string name="peer_join_shared_hint">https://t.me/+xxxxxxxxxx</string>
+    <string name="peer_join_button">Join</string>
+    <string name="shared_invite_action">Invite</string>
+    <string name="shared_publish_folders_action">Publish Folders</string>
+    <string name="shared_invite_dialog_title">Invite to %1$s</string>
+    <string name="shared_invite_dialog_desc">Share this link with trusted members so they can join via NexoCloud and upload/download files together.</string>
+    <string name="shared_invite_copy">Copy Link</string>
+    <string name="shared_invite_share">Share</string>
+    <string name="shared_invite_copied">Invite link copied</string>
+    <string name="shared_cloud_sync_meta">Sync shared folders to group</string>
 </resources>

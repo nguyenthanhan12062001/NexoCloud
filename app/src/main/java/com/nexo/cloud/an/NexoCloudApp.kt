@@ -46,7 +46,7 @@ class NexoCloudApp : Application() {
         super.onCreate()
         database = NexoDatabase.getInstance(this)
         settingsStore = SettingsStore(this)
-        telegramGateway = TdLibTelegramGateway(this)
+        telegramGateway = TdLibTelegramGateway(this, settingsStore)
         syncEngine = SyncEngine(
             gateway = telegramGateway,
             fileDao = database.fileDao(),
@@ -95,7 +95,7 @@ class NexoCloudApp : Application() {
             )
             repository.purgeExpiredTrash(30)
         }
-        TelegramAuthStateHolder.bindAutoPeerSelection(telegramGateway, settingsStore, syncEngine)
+        TelegramAuthStateHolder.bindAutoPeerSelection(telegramGateway, settingsStore, syncEngine, backupManager)
     }
 
     companion object {
