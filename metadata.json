@@ -1,6 +1,0 @@
-{
-  "name": "NexoCloud",
-  "description": "Personal Cloud Library powered by Telegram MTProto (TDLib) and Room virtual file system",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
