@@ -4,9 +4,8 @@
 ### Personal Cloud Library for Android • Powered by Telegram MTProto (TDLib) & Room
 
 [![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](https://github.com/nguyenthanhan12062001/NexoCloud)
-[![Android](https://img.shields.io/badge/Platform-Android%2014%2B%20(API%2026%2B)-green.svg)](https://developer.android.com)
-[![License](https://img.shields.io/badge/License-Non--Commercial-red.svg)](LICENSE)
-[![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20Material%203-orange.svg)](https://developer.android.com/jetpack/compose)
+[![Android](https://img.shields.io/badge/Android-API%2026%2B-green.svg)](https://developer.android.com)
+[![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-orange.svg)](https://developer.android.com/jetpack/compose)
 
 *Turn your personal Telegram account into a secure, visual-first private cloud library with zero-cost storage, virtual folders, and lightning-fast streaming.*
 
