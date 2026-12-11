@@ -13,13 +13,15 @@
 
 ---
 
-## ✨ Overview
+## Overview
 
-**NexoCloud** is a production-grade Android application designed to give users unlimited, private cloud storage backed by their personal Telegram account. Original media and documents are stored securely inside Telegram MTProto (via **TDLib**), while virtual folder structures, custom display names, tags, favorites, and soft-delete trash are indexed locally using **Room Database**.
+NexoCloud is an Android application for managing files stored in a personal Telegram account.
 
-Featuring a modern **Bento Cloud** UI overhaul (Cool Porcelain & Electric Cobalt / Obsidian Slate themes, variable Google Fonts, custom 3D glassmorphic art, and smooth animations), NexoCloud delivers a desktop-class cloud experience directly on mobile.
+The app uses Telegram TDLib to access cloud files and Room Database to store local metadata, including virtual folders and file organization information.
 
----
+The interface is built with Jetpack Compose and Material 3. The project also includes file transfer management, local file organization, and application security features.
+
+NexoCloud is developed with Kotlin and targets Android devices running API 26 or later.
 
 ## 🚀 Key Features
 
