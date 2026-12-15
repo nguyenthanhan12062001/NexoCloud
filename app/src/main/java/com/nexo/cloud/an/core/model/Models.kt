@@ -52,7 +52,8 @@ sealed interface TelegramAuthState {
     data class Connected(
         val userId: Long,
         val displayName: String,
-        val username: String?
+        val username: String?,
+        val isPremium: Boolean = false
     ) : TelegramAuthState
     data object LoggingOut : TelegramAuthState
     data class Error(val message: String) : TelegramAuthState
@@ -99,6 +100,12 @@ enum class DeleteChoice {
     CANCEL
 }
 
+enum class SecureScreenMode {
+    OFF,
+    VAULT_AND_PREVIEW,
+    WHOLE_APP
+}
+
 @Serializable
 data class BackupPayloadV1(
     val schemaVersion: Int = 1,
@@ -106,6 +113,15 @@ data class BackupPayloadV1(
     val peers: List<BackupPeerRef> = emptyList(),
     val folders: List<BackupFolderRecord> = emptyList(),
     val fileOverrides: List<BackupFileOverride> = emptyList()
+)
+
+@Serializable
+data class BackupEnvelopeV2(
+    val schemaVersion: Int = 2,
+    val encrypted: Boolean = true,
+    val saltBase64: String,
+    val ivBase64: String,
+    val ciphertextBase64: String
 )
 
 @Serializable

@@ -38,17 +38,21 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexo.cloud.an.BuildConfig
 import com.nexo.cloud.an.R
+import com.nexo.cloud.an.core.data.local.FolderEntity
 import com.nexo.cloud.an.core.data.preferences.AppPreferences
 import com.nexo.cloud.an.core.model.AppUpdateInfo
 import com.nexo.cloud.an.core.model.GridSizeSetting
 import com.nexo.cloud.an.core.model.PeerType
+import com.nexo.cloud.an.core.model.SecureScreenMode
 import com.nexo.cloud.an.core.model.StoragePeer
 import com.nexo.cloud.an.core.model.TelegramAuthState
 import com.nexo.cloud.an.core.model.ThemeMode
 import com.nexo.cloud.an.core.update.AppUpdateChecker
 import com.nexo.cloud.an.core.util.BackgroundPermissionHelper
 import com.nexo.cloud.an.ui.components.AboutAppDialog
+import com.nexo.cloud.an.ui.components.BackupPassphraseDialog
 import com.nexo.cloud.an.ui.components.FeatureDiscoveryBanner
+import com.nexo.cloud.an.ui.components.FolderPickerDialog
 import com.nexo.cloud.an.ui.components.NexoBentoCard
 import com.nexo.cloud.an.ui.components.PeerPickerBottomSheet
 import com.nexo.cloud.an.ui.components.SetAppPinDialog
@@ -64,6 +68,8 @@ fun SettingsScreen(
     authError: String?,
     isAuthLoading: Boolean,
     availablePeers: List<StoragePeer>,
+    allFolders: List<FolderEntity> = emptyList(),
+    vaultUnlocked: Boolean = false,
     cacheSizeBytes: Long,
     isCheckingUpdates: Boolean,
     availableUpdate: AppUpdateInfo?,
@@ -79,16 +85,23 @@ fun SettingsScreen(
     onBackupToSaved: () -> Unit,
     onRestoreFromSaved: () -> Unit,
     onAutoMetadataBackupChange: (Boolean) -> Unit,
-    onExportJson: (Uri) -> Unit,
+    onExportJson: (Uri, String?) -> Unit,
     onImportJson: (Uri) -> Unit,
     onSelectAutoBackupFolder: (Uri, String) -> Unit,
+    onAutoPhotoBackupTargetFolderChange: (String?) -> Unit = {},
+    onAutoPhotoBackupOrganizeByMonthChange: (Boolean) -> Unit = {},
+    onAutoPhotoBackupRequireChargingChange: (Boolean) -> Unit = {},
     onAutoPhotoBackupChange: (Boolean) -> Unit,
     onAutoPhotoBackupWifiOnlyChange: (Boolean) -> Unit,
     onAutoPhotoBackupDeleteOrigChange: (Boolean) -> Unit,
     onTriggerAutoPhotoBackupNow: () -> Unit,
     onAppLockToggle: (Boolean, String?) -> Unit,
+    onSecureScreenModeChange: (SecureScreenMode) -> Unit = {},
     onClearCache: () -> Unit,
     onMaxUploadLimitChange: (Long) -> Unit,
+    onPreserveOriginalPhotoQualityChange: (Boolean) -> Unit = {},
+    onTdlibCacheLimitChange: (Int) -> Unit = {},
+    onCreateFolderAndReturn: (String, String?, String, Boolean, (String) -> Unit) -> Unit = { _, _, _, _, _ -> },
     onThemeChange: (ThemeMode) -> Unit,
     onGridSizeChange: (GridSizeSetting) -> Unit,
     onLanguageChange: (String) -> Unit,
@@ -143,12 +156,21 @@ fun SettingsScreen(
     var showLanguageMenu by remember { mutableStateOf(false) }
     var showUpdateChannelMenu by remember { mutableStateOf(false) }
     var showUploadLimitMenu by remember { mutableStateOf(false) }
+    var showSecureScreenMenu by remember { mutableStateOf(false) }
+    var showTdlibCacheMenu by remember { mutableStateOf(false) }
+    var showAutoBackupCloudFolderDialog by remember { mutableStateOf(false) }
+    var showExportPassphraseDialog by remember { mutableStateOf(false) }
+    var pendingExportPassphrase by remember { mutableStateOf<String?>(null) }
     var showSetPinDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri -> uri?.let(onExportJson) }
+    ) { uri ->
+        val passphrase = pendingExportPassphrase
+        pendingExportPassphrase = null
+        uri?.let { onExportJson(it, passphrase) }
+    }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -424,11 +446,55 @@ fun SettingsScreen(
                         }
                     }
                 )
+                SettingsDivider()
+                Box {
+                    SettingsRow(
+                        icon = Icons.Outlined.VisibilityOff,
+                        iconTint = NexoColors.TintArchive,
+                        title = stringResource(R.string.secure_screen_mode_label),
+                        trailingText = when (preferences.secureScreenMode) {
+                            SecureScreenMode.OFF -> stringResource(R.string.secure_screen_off)
+                            SecureScreenMode.VAULT_AND_PREVIEW -> stringResource(R.string.secure_screen_vault_preview)
+                            SecureScreenMode.WHOLE_APP -> stringResource(R.string.secure_screen_whole_app)
+                        },
+                        onClick = { showSecureScreenMenu = true }
+                    )
+                    DropdownMenu(
+                        expanded = showSecureScreenMenu,
+                        onDismissRequest = { showSecureScreenMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.secure_screen_off)) },
+                            onClick = {
+                                onSecureScreenModeChange(SecureScreenMode.OFF)
+                                showSecureScreenMenu = false
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.secure_screen_vault_preview)) },
+                            onClick = {
+                                onSecureScreenModeChange(SecureScreenMode.VAULT_AND_PREVIEW)
+                                showSecureScreenMenu = false
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.secure_screen_whole_app)) },
+                            onClick = {
+                                onSecureScreenModeChange(SecureScreenMode.WHOLE_APP)
+                                showSecureScreenMenu = false
+                            }
+                        )
+                    }
+                }
             }
         }
 
         // Auto Photo Backup (WorkManager + SAF)
         item {
+            val targetCloudFolderName = remember(allFolders, preferences.autoPhotoBackupTargetFolderId) {
+                allFolders.firstOrNull { it.folderId == preferences.autoPhotoBackupTargetFolderId }?.folderName
+            } ?: stringResource(R.string.upload_root_folder)
+
             SettingsGroup(title = stringResource(R.string.auto_backup_section)) {
                 SettingsSwitchRow(
                     title = stringResource(R.string.auto_backup_enable),
@@ -451,10 +517,30 @@ fun SettingsScreen(
                     onClick = { backupTreeLauncher.launch(null) }
                 )
                 SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.CreateNewFolder,
+                    iconTint = NexoColors.TintVideo,
+                    title = stringResource(R.string.auto_backup_cloud_folder),
+                    trailingText = targetCloudFolderName,
+                    onClick = { showAutoBackupCloudFolderDialog = true }
+                )
+                SettingsDivider()
+                SettingsSwitchRow(
+                    title = stringResource(R.string.auto_backup_organize_month),
+                    checked = preferences.autoPhotoBackupOrganizeByMonth,
+                    onCheckedChange = onAutoPhotoBackupOrganizeByMonthChange
+                )
+                SettingsDivider()
                 SettingsSwitchRow(
                     title = stringResource(R.string.auto_backup_wifi_only),
                     checked = preferences.autoPhotoBackupWifiOnly,
                     onCheckedChange = onAutoPhotoBackupWifiOnlyChange
+                )
+                SettingsDivider()
+                SettingsSwitchRow(
+                    title = stringResource(R.string.auto_backup_require_charging),
+                    checked = preferences.autoPhotoBackupRequireCharging,
+                    onCheckedChange = onAutoPhotoBackupRequireChargingChange
                 )
                 SettingsDivider()
                 SettingsSwitchRow(
@@ -507,7 +593,7 @@ fun SettingsScreen(
                     iconTint = NexoColors.WarningAmber,
                     title = stringResource(R.string.export_json),
                     trailingText = null,
-                    onClick = { exportLauncher.launch("nexocloud_metadata_backup_v1.json") }
+                    onClick = { showExportPassphraseDialog = true }
                 )
                 SettingsDivider()
                 SettingsRow(
@@ -522,17 +608,22 @@ fun SettingsScreen(
 
         // Storage & Cache
         item {
+            val isPremiumAccount = preferences.isTelegramPremium ||
+                (authState as? TelegramAuthState.Connected)?.isPremium == true
             SettingsGroup(title = stringResource(R.string.section_storage)) {
                 Box {
-                    val uploadPresets = remember {
-                        listOf(
-                            50L * 1024L * 1024L,
-                            100L * 1024L * 1024L,
-                            250L * 1024L * 1024L,
-                            500L * 1024L * 1024L,
-                            1024L * 1024L * 1024L,
-                            AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES
-                        )
+                    val uploadPresets = remember(isPremiumAccount) {
+                        buildList {
+                            add(50L * 1024L * 1024L)
+                            add(100L * 1024L * 1024L)
+                            add(250L * 1024L * 1024L)
+                            add(500L * 1024L * 1024L)
+                            add(1024L * 1024L * 1024L)
+                            add(AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES)
+                            if (isPremiumAccount) {
+                                add(AppPreferences.TELEGRAM_PREMIUM_MAX_UPLOAD_BYTES)
+                            }
+                        }
                     }
                     SettingsRow(
                         icon = Icons.Outlined.CloudUpload,
@@ -546,17 +637,49 @@ fun SettingsScreen(
                         onDismissRequest = { showUploadLimitMenu = false }
                     ) {
                         uploadPresets.forEach { limitBytes ->
-                            val isTelegramMax = limitBytes >= AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES
-                            val label = if (isTelegramMax) {
-                                "${Formatters.formatBytes(limitBytes)} (Telegram Max)"
-                            } else {
-                                Formatters.formatBytes(limitBytes)
+                            val label = when {
+                                limitBytes >= AppPreferences.TELEGRAM_PREMIUM_MAX_UPLOAD_BYTES ->
+                                    stringResource(R.string.max_upload_telegram_premium_max)
+                                limitBytes == AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES ->
+                                    "${Formatters.formatBytes(limitBytes)} (Telegram Max)"
+                                else -> Formatters.formatBytes(limitBytes)
                             }
                             DropdownMenuItem(
                                 text = { Text(label) },
                                 onClick = {
                                     onMaxUploadLimitChange(limitBytes)
                                     showUploadLimitMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+                SettingsDivider()
+                SettingsSwitchRow(
+                    title = stringResource(R.string.storage_preserve_photo_quality),
+                    checked = preferences.preserveOriginalPhotoQuality,
+                    onCheckedChange = onPreserveOriginalPhotoQualityChange
+                )
+                SettingsDivider()
+                Box {
+                    val cachePresetsMb = remember { listOf(512, 1024, 2048, 4096) }
+                    SettingsRow(
+                        icon = Icons.Outlined.SdStorage,
+                        iconTint = NexoColors.TintVideo,
+                        title = stringResource(R.string.storage_tdlib_cache_limit),
+                        trailingText = Formatters.formatBytes(preferences.tdlibCacheLimitMb.toLong() * 1024L * 1024L),
+                        onClick = { showTdlibCacheMenu = true }
+                    )
+                    DropdownMenu(
+                        expanded = showTdlibCacheMenu,
+                        onDismissRequest = { showTdlibCacheMenu = false }
+                    ) {
+                        cachePresetsMb.forEach { mb ->
+                            DropdownMenuItem(
+                                text = { Text(Formatters.formatBytes(mb.toLong() * 1024L * 1024L)) },
+                                onClick = {
+                                    onTdlibCacheLimitChange(mb)
+                                    showTdlibCacheMenu = false
                                 }
                             )
                         }
@@ -732,9 +855,9 @@ fun SettingsScreen(
             }
         }
 
-        // About, Author & App Updates
+        // Updates
         item {
-            SettingsGroup(title = stringResource(R.string.section_about)) {
+            SettingsGroup(title = stringResource(R.string.section_updates)) {
                 SettingsSwitchRow(
                     title = stringResource(R.string.auto_update_enable),
                     checked = preferences.autoUpdateEnabled,
@@ -772,7 +895,12 @@ fun SettingsScreen(
                     },
                     onClick = { if (!isCheckingUpdates) onCheckForUpdates() }
                 )
-                SettingsDivider()
+            }
+        }
+
+        // About & Author
+        item {
+            SettingsGroup(title = stringResource(R.string.section_about)) {
                 SettingsRow(
                     icon = Icons.Outlined.Code,
                     iconTint = NexoColors.TintArchive,
@@ -786,26 +914,10 @@ fun SettingsScreen(
                 )
                 SettingsDivider()
                 SettingsRow(
-                    icon = Icons.Outlined.Verified,
-                    iconTint = NexoColors.TintPhoto,
-                    title = stringResource(R.string.about_version),
-                    trailingText = "v${BuildConfig.VERSION_NAME} (${BuildConfig.RELEASE_CHANNEL})",
-                    onClick = {}
-                )
-                SettingsDivider()
-                SettingsRow(
-                    icon = Icons.Outlined.PersonOutline,
-                    iconTint = NexoColors.SuccessGreen,
-                    title = stringResource(R.string.about_author_label),
-                    trailingText = stringResource(R.string.about_author_name),
-                    onClick = { showAboutDialog = true }
-                )
-                SettingsDivider()
-                SettingsRow(
                     icon = Icons.Outlined.Info,
-                    iconTint = NexoColors.TintArchive,
-                    title = stringResource(R.string.about_app_action),
-                    trailingText = null,
+                    iconTint = NexoColors.TintPhoto,
+                    title = stringResource(R.string.about_and_author_title),
+                    trailingText = "v${BuildConfig.VERSION_NAME}",
                     onClick = { showAboutDialog = true }
                 )
                 SettingsDivider()
@@ -817,18 +929,6 @@ fun SettingsScreen(
                     onClick = onReplayTutorial
                 )
             }
-        }
-
-        item {
-            Text(
-                text = "NexoCloud • ${stringResource(R.string.about_author_name)} • Workflow v${BuildConfig.WORKFLOW_VERSION}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp)
-            )
         }
     }
 
@@ -869,6 +969,37 @@ fun SettingsScreen(
                 showSetPinDialog = false
             },
             onDismiss = { showSetPinDialog = false }
+        )
+    }
+
+    if (showAutoBackupCloudFolderDialog) {
+        FolderPickerDialog(
+            title = stringResource(R.string.auto_backup_cloud_folder),
+            folders = allFolders,
+            initialFolderId = preferences.autoPhotoBackupTargetFolderId,
+            vaultUnlocked = vaultUnlocked,
+            recentFolderIds = preferences.recentFolderIds,
+            onCreateFolder = onCreateFolderAndReturn,
+            onConfirm = { chosenFolderId ->
+                onAutoPhotoBackupTargetFolderChange(chosenFolderId)
+                showAutoBackupCloudFolderDialog = false
+            },
+            onDismiss = { showAutoBackupCloudFolderDialog = false }
+        )
+    }
+
+    if (showExportPassphraseDialog) {
+        BackupPassphraseDialog(
+            isExportMode = true,
+            onConfirm = { passphrase ->
+                pendingExportPassphrase = passphrase
+                showExportPassphraseDialog = false
+                exportLauncher.launch("nexocloud_metadata_backup_v1.json")
+            },
+            onDismiss = {
+                pendingExportPassphrase = null
+                showExportPassphraseDialog = false
+            }
         )
     }
 

@@ -3,7 +3,7 @@
 # 🌌 NexoCloud
 ### Personal Cloud Library for Android • Powered by Telegram MTProto (TDLib) & Room
 
-[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](https://github.com/nguyenthanhan12062001/NexoCloud)
+[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](https://github.com/nguyenthanhan12062001/NexoCloud)
 [![Android](https://img.shields.io/badge/Platform-Android%20API%2026%2B-green.svg)](https://developer.android.com)
 [![License](https://img.shields.io/badge/License-Non--Commercial-orange.svg)](LICENSE)
 [![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20Material%203-orange.svg)](https://developer.android.com/jetpack/compose)
@@ -97,7 +97,7 @@ Do not commit your actual API credentials to the repository.
 
 NexoCloud uses a JSON-based versioning and release configuration through `version.json`.
 
-- **Active Channel:** `stable` (v1.4.0, versionCode `7`) / `beta`.
+- **Active Channel:** `stable` (v1.5.0, versionCode `8`) / `beta`.
 - **Workflow Automation:** GitHub Actions workflows for dependency caching, linting, unit testing (Robolectric), and APK generation.
 
 ---

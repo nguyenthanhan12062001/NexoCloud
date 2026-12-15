@@ -43,6 +43,7 @@ import com.nexo.cloud.an.core.data.local.FileEntity
 import com.nexo.cloud.an.core.data.local.FolderEntity
 import com.nexo.cloud.an.core.model.*
 import com.nexo.cloud.an.core.transfer.TransferManager
+import com.nexo.cloud.an.core.update.UpdateDownloadState
 import com.nexo.cloud.an.ui.theme.MonoFontFamily
 import com.nexo.cloud.an.ui.theme.NexoColors
 import com.nexo.cloud.an.ui.util.Formatters
@@ -1072,218 +1073,7 @@ fun DeleteChoiceDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun UploadConfirmationSheet(
-    items: List<PendingUploadItem>,
-    folders: List<FolderEntity>,
-    initialFolderId: String?,
-    maxUploadFileSizeBytes: Long,
-    onStartUpload: (targetFolderId: String?, deleteOriginalAfterUpload: Boolean, skipDuplicates: Boolean) -> Unit,
-    onRepickViaSystemFiles: (() -> Unit)? = null,
-    onDismiss: () -> Unit
-) {
-    var selectedFolderId by remember { mutableStateOf(initialFolderId) }
-    var deleteOriginal by remember { mutableStateOf(false) }
-    val duplicateCount = items.count { it.isDuplicate }
-    val oversizedCount = items.count { it.exceedsSizeLimit }
-    val hasReadOnlyPhotoPickerItems = remember(items) {
-        items.any { TransferManager.isReadOnlyPhotoPickerUri(it.uri) }
-    }
-    val validCount = items.size - oversizedCount
-    var skipDuplicates by remember(duplicateCount) { mutableStateOf(duplicateCount > 0) }
-    val totalSize = items.filter { !it.exceedsSizeLimit }.sumOf { it.sizeBytes }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Text(stringResource(R.string.upload_sheet_title), style = MaterialTheme.typography.titleLarge)
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.upload_selected_summary, validCount, Formatters.formatBytes(totalSize)),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            if (oversizedCount > 0) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = NexoColors.ErrorRed.copy(alpha = 0.12f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.upload_oversized_warning,
-                            oversizedCount,
-                            Formatters.formatBytes(maxUploadFileSizeBytes)
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = NexoColors.ErrorRed,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-
-            if (duplicateCount > 0) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = NexoColors.PastelDoc,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clickable { skipDuplicates = !skipDuplicates }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .testTag("upload_skip_duplicates_toggle")
-                    ) {
-                        Checkbox(checked = skipDuplicates, onCheckedChange = { skipDuplicates = it })
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.duplicate_found_banner, duplicateCount),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFB54708)
-                            )
-                            Text(
-                                text = stringResource(R.string.duplicate_skip_toggle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF7A2E0E)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = stringResource(R.string.upload_target_folder),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 160.dp)
-            ) {
-                item {
-                    FolderPickRow(
-                        label = stringResource(R.string.upload_root_folder),
-                        selected = selectedFolderId == null,
-                        onClick = { selectedFolderId = null }
-                    )
-                }
-                items(folders) { folder ->
-                    FolderPickRow(
-                        label = folder.folderName,
-                        selected = selectedFolderId == folder.folderId,
-                        onClick = { selectedFolderId = folder.folderId }
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(bottom = if (deleteOriginal && hasReadOnlyPhotoPickerItems) 10.dp else 0.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clickable { deleteOriginal = !deleteOriginal }
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                            .testTag("upload_delete_original_toggle")
-                    ) {
-                        Checkbox(checked = deleteOriginal, onCheckedChange = { deleteOriginal = it })
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.upload_delete_original),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = stringResource(R.string.upload_delete_original_note),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    if (deleteOriginal && hasReadOnlyPhotoPickerItems) {
-                        Column(modifier = Modifier.padding(horizontal = 14.dp)) {
-                            Text(
-                                text = stringResource(R.string.upload_photopicker_delete_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFB54708)
-                            )
-                            if (onRepickViaSystemFiles != null) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedButton(
-                                    onClick = onRepickViaSystemFiles,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(stringResource(R.string.upload_repick_system_files))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(
-                onClick = { onStartUpload(selectedFolderId, deleteOriginal, skipDuplicates) },
-                enabled = validCount > 0,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("start_upload_button")
-            ) {
-                Text(stringResource(R.string.start_upload), fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(modifier = Modifier.height(20.dp))
-        }
-    }
-}
-
-@Composable
-private fun FolderPickRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Folder,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        if (selected) {
-            Icon(
-                imageVector = Icons.Outlined.Check,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
-}
 
 @Composable
 fun RenameDialog(
@@ -1425,44 +1215,7 @@ fun CreateFolderDialog(
     )
 }
 
-@Composable
-fun MoveFolderDialog(
-    folders: List<FolderEntity>,
-    onConfirm: (String?) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var selectedFolderId by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.move)) },
-        text = {
-            LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
-                item {
-                    FolderPickRow(
-                        label = stringResource(R.string.upload_root_folder),
-                        selected = selectedFolderId == null,
-                        onClick = { selectedFolderId = null }
-                    )
-                }
-                items(folders) { folder ->
-                    FolderPickRow(
-                        label = folder.folderName,
-                        selected = selectedFolderId == folder.folderId,
-                        onClick = { selectedFolderId = folder.folderId }
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(selectedFolderId) }, shape = RoundedCornerShape(12.dp)) {
-                Text(stringResource(R.string.move))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-        }
-    )
-}
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1510,6 +1263,16 @@ fun TelegramAuthSheet(
                         ),
                         style = MaterialTheme.typography.bodyLarge
                     )
+                    if (authState.isPremium) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        AssistChip(
+                            onClick = {},
+                            label = { Text(stringResource(R.string.telegram_premium_badge)) },
+                            leadingIcon = {
+                                Icon(Icons.Outlined.Star, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                        )
+                    }
                     Spacer(modifier = Modifier.height(14.dp))
                     Button(
                         onClick = {
@@ -1643,6 +1406,7 @@ fun SetAppPinDialog(
 fun AppLockOverlayScreen(
     hasPinFallback: Boolean,
     canUseBiometric: Boolean,
+    lockoutRemainingSeconds: Int = 0,
     onRequestBiometric: () -> Unit,
     onSubmitPin: (String) -> Boolean
 ) {
@@ -1723,13 +1487,28 @@ fun AppLockOverlayScreen(
                         }
                     },
                     label = { Text(stringResource(R.string.app_lock_pin_hint)) },
-                    isError = pinError,
+                    isError = pinError || lockoutRemainingSeconds > 0,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (lockoutRemainingSeconds > 0) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.pin_lockout_seconds, lockoutRemainingSeconds),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NexoColors.ErrorRed
+                    )
+                } else if (pinError) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.pin_incorrect_error),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NexoColors.ErrorRed
+                    )
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedButton(
                     onClick = {
@@ -1738,7 +1517,7 @@ fun AppLockOverlayScreen(
                             pin = ""
                         }
                     },
-                    enabled = pin.length >= 4,
+                    enabled = pin.length >= 4 && lockoutRemainingSeconds <= 0,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
@@ -1752,11 +1531,17 @@ fun AppLockOverlayScreen(
 @Composable
 fun UpdateCheckDialog(
     info: AppUpdateInfo,
+    downloadState: UpdateDownloadState = UpdateDownloadState.Idle,
+    onDownloadApkInApp: () -> Unit = {},
+    onCancelDownload: () -> Unit = {},
+    onInstallApk: (File) -> Unit = {},
     onOpenRelease: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (downloadState !is UpdateDownloadState.Downloading) onDismiss()
+        },
         title = {
             Text(
                 text = if (info.isUpdateAvailable) {
@@ -1806,31 +1591,136 @@ fun UpdateCheckDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+
+                when (downloadState) {
+                    is UpdateDownloadState.Downloading -> {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(12.dp)
+                            ) {
+                                val pct = if (downloadState.totalBytes > 0L) {
+                                    (downloadState.progress * 100).toInt()
+                                } else 0
+                                val progressText = if (downloadState.totalBytes > 0L) {
+                                    "$pct% • ${Formatters.formatBytes(downloadState.downloadedBytes)} / ${Formatters.formatBytes(downloadState.totalBytes)}"
+                                } else {
+                                    Formatters.formatBytes(downloadState.downloadedBytes)
+                                }
+                                Text(
+                                    text = stringResource(R.string.update_downloading_progress, progressText),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontFamily = MonoFontFamily,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (downloadState.totalBytes > 0L) {
+                                    LinearProgressIndicator(
+                                        progress = { downloadState.progress },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    is UpdateDownloadState.ReadyToInstall -> {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = NexoColors.SuccessGreen.copy(alpha = 0.14f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(12.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.update_ready_to_install),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NexoColors.SuccessGreen
+                                )
+                                Text(
+                                    text = stringResource(R.string.update_cleanup_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    is UpdateDownloadState.Error -> {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = NexoColors.ErrorRed.copy(alpha = 0.14f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = downloadState.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NexoColors.ErrorRed,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                    UpdateDownloadState.Idle -> Unit
+                }
             }
         },
         confirmButton = {
-            if (info.isUpdateAvailable) {
-                val targetUrl = info.apkDownloadUrl ?: info.releaseUrl
-                Button(
-                    onClick = { onOpenRelease(targetUrl) },
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(
-                        text = if (info.apkDownloadUrl != null) {
-                            stringResource(R.string.update_download_apk)
-                        } else {
-                            stringResource(R.string.update_open_release)
-                        }
-                    )
+            when {
+                downloadState is UpdateDownloadState.Downloading -> {
+                    TextButton(onClick = onCancelDownload) {
+                        Text(stringResource(R.string.cancel))
+                    }
                 }
-            } else {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.discovery_got_it))
+                downloadState is UpdateDownloadState.ReadyToInstall -> {
+                    Button(
+                        onClick = { onInstallApk(downloadState.apkFile) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.testTag("update_install_now_button")
+                    ) {
+                        Text(stringResource(R.string.update_install_now))
+                    }
+                }
+                info.isUpdateAvailable -> {
+                    if (info.apkDownloadUrl != null) {
+                        Button(
+                            onClick = onDownloadApkInApp,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("update_download_install_button")
+                        ) {
+                            Text(stringResource(R.string.update_download_install))
+                        }
+                    } else {
+                        Button(
+                            onClick = { onOpenRelease(info.releaseUrl) },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(stringResource(R.string.update_open_release))
+                        }
+                    }
+                }
+                else -> {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.discovery_got_it))
+                    }
                 }
             }
         },
         dismissButton = {
-            if (info.isUpdateAvailable) {
+            if (info.isUpdateAvailable && downloadState !is UpdateDownloadState.Downloading) {
                 Row {
                     if (info.apkDownloadUrl != null) {
                         TextButton(onClick = { onOpenRelease(info.releaseUrl) }) {
@@ -1844,37 +1734,7 @@ fun UpdateCheckDialog(
     )
 }
 
-@Composable
-fun AboutAppDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.about_app_action)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "NexoCloud v${BuildConfig.VERSION_NAME} (${BuildConfig.RELEASE_CHANNEL})",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    text = "${stringResource(R.string.about_author_label)}: ${stringResource(R.string.about_author_name)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = stringResource(R.string.about_description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.discovery_got_it))
-            }
-        }
-    )
-}
+
 
 @Composable
 fun BackgroundPermissionPromptDialog(

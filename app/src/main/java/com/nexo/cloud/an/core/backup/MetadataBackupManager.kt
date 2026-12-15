@@ -8,12 +8,14 @@ import com.nexo.cloud.an.core.data.local.FileDao
 import com.nexo.cloud.an.core.data.local.FolderDao
 import com.nexo.cloud.an.core.data.local.FolderEntity
 import com.nexo.cloud.an.core.data.preferences.SettingsStore
+import com.nexo.cloud.an.core.model.BackupEnvelopeV2
 import com.nexo.cloud.an.core.model.BackupFileOverride
 import com.nexo.cloud.an.core.model.BackupFolderRecord
 import com.nexo.cloud.an.core.model.BackupPayloadV1
 import com.nexo.cloud.an.core.model.BackupPeerRef
 import com.nexo.cloud.an.core.model.PeerType
 import com.nexo.cloud.an.core.model.TelegramAuthState
+import com.nexo.cloud.an.core.security.PinSecurityHelper
 import com.nexo.cloud.an.core.telegram.TelegramGateway
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -149,26 +151,52 @@ class MetadataBackupManager(
         return applyBackupJson(raw)
     }
 
-    suspend fun exportToUri(uri: Uri): Result<Unit> {
+    suspend fun exportToUri(uri: Uri, passphrase: String? = null): Result<Unit> {
         return runCatching {
-            val raw = buildBackupJson()
+            val plain = buildBackupJson()
+            val output = if (!passphrase.isNullOrBlank()) {
+                val envelope = PinSecurityHelper.encryptMetadataPayload(plain, passphrase)
+                json.encodeToString(envelope)
+            } else {
+                plain
+            }
             context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(raw.toByteArray(Charsets.UTF_8))
+                out.write(output.toByteArray(Charsets.UTF_8))
             } ?: error("Cannot open output stream")
         }
     }
 
-    suspend fun importFromUri(uri: Uri): Result<Int> {
+    suspend fun readUriText(uri: Uri): Result<String> {
         return runCatching {
-            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                 ?: error("Cannot read backup file")
-            applyBackupJson(raw).getOrThrow()
         }
     }
 
-    suspend fun applyBackupJson(raw: String): Result<Int> {
+    fun isEncryptedBackupJson(raw: String): Boolean {
         return runCatching {
-            val payload = json.decodeFromString<BackupPayloadV1>(raw)
+            json.decodeFromString<BackupEnvelopeV2>(raw).encrypted
+        }.getOrDefault(false)
+    }
+
+    suspend fun importFromUri(uri: Uri, passphrase: String? = null): Result<Int> {
+        return runCatching {
+            val raw = readUriText(uri).getOrThrow()
+            applyBackupJson(raw, passphrase).getOrThrow()
+        }
+    }
+
+    suspend fun applyBackupJson(raw: String, passphrase: String? = null): Result<Int> {
+        return runCatching {
+            val resolvedJson = if (isEncryptedBackupJson(raw)) {
+                val pass = passphrase?.takeIf { it.isNotBlank() }
+                    ?: error("Encrypted backup requires passphrase")
+                val envelope = json.decodeFromString<BackupEnvelopeV2>(raw)
+                PinSecurityHelper.decryptMetadataPayload(envelope, pass)
+            } else {
+                raw
+            }
+            val payload = json.decodeFromString<BackupPayloadV1>(resolvedJson)
             val folders = payload.folders.map {
                 FolderEntity(
                     folderId = it.folderId,

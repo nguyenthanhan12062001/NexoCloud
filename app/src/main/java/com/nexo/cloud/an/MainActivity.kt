@@ -34,33 +34,39 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.toRoute
+import com.nexo.cloud.an.core.model.SecureScreenMode
 import com.nexo.cloud.an.core.model.TelegramAuthState
 import com.nexo.cloud.an.core.model.TransferStatus
 import com.nexo.cloud.an.core.security.BiometricHelper
 import com.nexo.cloud.an.core.transfer.TransferUserNotice
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.widget.Toast
+import com.nexo.cloud.an.core.update.AppUpdateChecker
 import com.nexo.cloud.an.core.util.BackgroundPermissionHelper
 import com.nexo.cloud.an.ui.components.AppLockOverlayScreen
 import com.nexo.cloud.an.ui.components.BackgroundPermissionPromptDialog
-import androidx.core.content.IntentCompat
+import com.nexo.cloud.an.ui.components.BackupPassphraseDialog
 import com.nexo.cloud.an.ui.components.SharedInviteLinkDialog
 import com.nexo.cloud.an.ui.components.UpdateCheckDialog
+import com.nexo.cloud.an.ui.components.VaultPinFallbackDialog
 import com.nexo.cloud.an.ui.screens.*
 import com.nexo.cloud.an.ui.theme.NexoCloudTheme
 import com.nexo.cloud.an.ui.viewmodel.MainViewModel
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 
@@ -135,11 +141,14 @@ class MainActivity : AppCompatActivity() {
             val recentActivities by vm.recentActivities.collectAsStateWithLifecycle()
             val transfers by vm.transfers.collectAsStateWithLifecycle()
             val isNetworkAvailable by vm.isNetworkAvailable.collectAsStateWithLifecycle()
+            val floodWaitUntilMs by vm.floodWaitUntilMs.collectAsStateWithLifecycle()
+            val pinLockoutSec by vm.pinLockoutRemainingSec.collectAsStateWithLifecycle()
             val pendingUploads by vm.pendingUploadItems.collectAsStateWithLifecycle()
             val cacheSizeBytes by vm.cacheSizeBytes.collectAsStateWithLifecycle()
             val deviceStorage by vm.deviceStorage.collectAsStateWithLifecycle()
             val isCheckingUpdates by vm.isCheckingUpdates.collectAsStateWithLifecycle()
             val updateCheckResult by vm.updateCheckResult.collectAsStateWithLifecycle()
+            val updateDownloadState by vm.updateDownloadState.collectAsStateWithLifecycle()
             val availableUpdate by vm.availableUpdate.collectAsStateWithLifecycle()
             val isRefreshingPeers by vm.isRefreshingPeers.collectAsStateWithLifecycle()
             val isCreatingChannel by vm.isCreatingChannel.collectAsStateWithLifecycle()
@@ -153,6 +162,9 @@ class MainActivity : AppCompatActivity() {
                 mutableStateOf(BackgroundPermissionHelper.isIgnoringBatteryOptimizations(this@MainActivity))
             }
             var showBackgroundPermDialog by remember { mutableStateOf(false) }
+            var showVaultPinDialog by remember { mutableStateOf(false) }
+            var pendingEncryptedBackupRaw by remember { mutableStateOf<String?>(null) }
+            var pendingApkToInstall by remember { mutableStateOf<File?>(null) }
 
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
@@ -169,6 +181,32 @@ class MainActivity : AppCompatActivity() {
                 contract = ActivityResultContracts.RequestPermission()
             ) { granted ->
                 hasNotifPerm = granted || BackgroundPermissionHelper.hasNotificationPermission(this@MainActivity)
+            }
+
+            val installPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult()
+            ) {
+                val apk = pendingApkToInstall
+                pendingApkToInstall = null
+                if (apk != null && AppUpdateChecker.canInstallPackages(this@MainActivity)) {
+                    AppUpdateChecker.launchApkInstaller(this@MainActivity, apk)
+                }
+            }
+
+            fun triggerApkInstall(apkFile: File) {
+                if (AppUpdateChecker.canInstallPackages(this@MainActivity)) {
+                    AppUpdateChecker.launchApkInstaller(this@MainActivity, apkFile)
+                } else {
+                    pendingApkToInstall = apkFile
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.update_install_perm_needed),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    installPermissionLauncher.launch(
+                        AppUpdateChecker.buildInstallPermissionIntent(this@MainActivity)
+                    )
+                }
             }
 
             val pendingDeleteQueue = remember {
@@ -222,6 +260,18 @@ class MainActivity : AppCompatActivity() {
                     snackbarHostState.showSnackbar(msg)
                 }
             }
+            LaunchedEffect(Unit) {
+                vm.undoEvents.collect { action ->
+                    val res = snackbarHostState.showSnackbar(
+                        message = action.message,
+                        actionLabel = getString(R.string.undo_action),
+                        duration = SnackbarDuration.Short
+                    )
+                    if (res == SnackbarResult.ActionPerformed) {
+                        vm.performUndo(action)
+                    }
+                }
+            }
 
             LaunchedEffect(preferences.onboardingCompleted, appLocked, preferences.autoUpdateEnabled) {
                 if (preferences.onboardingCompleted && !appLocked && preferences.autoUpdateEnabled) {
@@ -251,11 +301,26 @@ class MainActivity : AppCompatActivity() {
             val promptTitle = stringResource(R.string.app_lock_screen_title)
             val promptSubtitle = stringResource(R.string.app_lock_screen_desc)
 
+            var isPreviewScreenState by remember { mutableStateOf(false) }
+            val shouldSecureWindow = when (preferences.secureScreenMode) {
+                SecureScreenMode.OFF -> false
+                SecureScreenMode.VAULT_AND_PREVIEW -> appLocked || vaultUnlocked || isPreviewScreenState
+                SecureScreenMode.WHOLE_APP -> true
+            }
+            LaunchedEffect(shouldSecureWindow) {
+                if (shouldSecureWindow) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+
             NexoCloudTheme(themeMode = preferences.themeMode) {
                 if (appLocked && preferences.appLockEnabled) {
                     AppLockOverlayScreen(
                         hasPinFallback = !preferences.appLockPinHash.isNullOrBlank(),
                         canUseBiometric = canBiometric,
+                        lockoutRemainingSeconds = pinLockoutSec,
                         onRequestBiometric = {
                             BiometricHelper.authenticate(
                                 activity = this@MainActivity,
@@ -274,6 +339,7 @@ class MainActivity : AppCompatActivity() {
                     val backStackEntry by navController.currentBackStackEntryAsState()
                     val currentRoute = backStackEntry?.destination?.route.orEmpty()
                     val isPreviewScreen = currentRoute.contains("Preview")
+                    SideEffect { isPreviewScreenState = isPreviewScreen }
                     val activeTransferCount = remember(transfers) {
                         transfers.count {
                             it.status in listOf(
@@ -523,19 +589,30 @@ class MainActivity : AppCompatActivity() {
                                         onToggleVaultAccess = {
                                             if (vaultUnlocked) {
                                                 vm.lockVaultSession()
-                                            } else if (canBiometric && preferences.appLockEnabled) {
-                                                BiometricHelper.authenticate(
-                                                    activity = this@MainActivity,
-                                                    title = promptTitle,
-                                                    subtitle = promptSubtitle,
-                                                    onSuccess = { vm.unlockVaultSession() },
-                                                    onError = {}
-                                                )
+                                            } else if (preferences.appLockEnabled) {
+                                                if (canBiometric) {
+                                                    BiometricHelper.authenticate(
+                                                        activity = this@MainActivity,
+                                                        title = promptTitle,
+                                                        subtitle = promptSubtitle,
+                                                        onSuccess = { vm.unlockVaultSession() },
+                                                        onError = {
+                                                            if (!preferences.appLockPinHash.isNullOrBlank()) {
+                                                                showVaultPinDialog = true
+                                                            }
+                                                        }
+                                                    )
+                                                } else if (!preferences.appLockPinHash.isNullOrBlank()) {
+                                                    showVaultPinDialog = true
+                                                } else {
+                                                    vm.unlockVaultSession()
+                                                }
                                             } else {
                                                 vm.unlockVaultSession()
                                             }
                                         },
                                         onToggleFileSelect = { vm.toggleFileSelection(it) },
+                                        onToggleSelectAll = { vm.toggleSelectAll(it) },
                                         onClearSelection = { vm.clearFileSelection() },
                                         onOpenFilePreview = { fileId ->
                                             navController.navigate(NexoRoute.Preview(fileId))
@@ -548,6 +625,9 @@ class MainActivity : AppCompatActivity() {
                                         onCreateFolder = { name, color, isVault ->
                                             vm.createFolder(name, color, isVault)
                                         },
+                                        onCreateFolderAndReturn = { name, parentId, color, isVault, cb ->
+                                            vm.createFolderAndSelect(name, parentId, color, isVault, cb)
+                                        },
                                         onRenameFolder = { id, name -> vm.renameFolder(id, name) },
                                         onToggleFolderVault = { folder -> vm.toggleFolderVault(folder) },
                                         onDeleteFolder = { vm.deleteFolder(it) },
@@ -558,10 +638,12 @@ class MainActivity : AppCompatActivity() {
                                         onToggleFavorite = { vm.toggleFavorite(it) },
                                         onDownloadFile = { vm.downloadFile(it) },
                                         onRestoreFile = { vm.restoreFromTrash(it) },
+                                        onRestoreSelectedFiles = { vm.restoreSelectedFromTrash() },
                                         onEmptyTrash = { vm.emptyTrash() },
                                         onDeleteFile = { id, choice -> vm.deleteFile(id, choice) },
                                         onDeleteSelectedFiles = { vm.deleteSelectedFiles(it) },
                                         onSyncNow = { vm.syncCurrentPeer() },
+                                        onFullRescan = { vm.syncCurrentPeer(fullRescan = true) },
                                         onEnsureThumbnail = { vm.ensureThumbnail(it) },
                                         isConnected = authState is TelegramAuthState.Connected,
                                         isRefreshingPeers = isRefreshingPeers,
@@ -579,6 +661,7 @@ class MainActivity : AppCompatActivity() {
                                     TransfersScreen(
                                         transfers = transfers,
                                         isNetworkAvailable = isNetworkAvailable,
+                                        floodWaitUntilMs = floodWaitUntilMs,
                                         showDiscoveryBanner = showDiscovery && preferences.featureDiscoveryStep == 2,
                                         onDismissDiscovery = { vm.advanceFeatureDiscovery(2) },
                                         onSkipDiscovery = { vm.dismissFeatureDiscovery() },
@@ -600,6 +683,8 @@ class MainActivity : AppCompatActivity() {
                                         authError = authError,
                                         isAuthLoading = isAuthLoading,
                                         availablePeers = availablePeers,
+                                        allFolders = allFolders,
+                                        vaultUnlocked = vaultUnlocked,
                                         cacheSizeBytes = cacheSizeBytes,
                                         isCheckingUpdates = isCheckingUpdates,
                                         availableUpdate = availableUpdate,
@@ -615,18 +700,29 @@ class MainActivity : AppCompatActivity() {
                                         onBackupToSaved = { vm.backupToSavedMessages() },
                                         onRestoreFromSaved = { vm.restoreFromSavedMessages() },
                                         onAutoMetadataBackupChange = { vm.setAutoMetadataBackup(it) },
-                                        onExportJson = { vm.exportBackupJson(it) },
-                                        onImportJson = { vm.importBackupJson(it) },
+                                        onExportJson = { uri, passphrase -> vm.exportBackupJson(uri, passphrase) },
+                                        onImportJson = { uri ->
+                                            vm.importBackupJson(uri) { raw -> pendingEncryptedBackupRaw = raw }
+                                        },
                                         onSelectAutoBackupFolder = { uri, label ->
                                             vm.setAutoPhotoBackupFolder(uri, label)
                                         },
+                                        onAutoPhotoBackupTargetFolderChange = { vm.setAutoPhotoBackupTargetFolderId(it) },
+                                        onAutoPhotoBackupOrganizeByMonthChange = { vm.setAutoPhotoBackupOrganizeByMonth(it) },
+                                        onAutoPhotoBackupRequireChargingChange = { vm.setAutoPhotoBackupRequireCharging(it) },
                                         onAutoPhotoBackupChange = { vm.setAutoPhotoBackupEnabled(it) },
                                         onAutoPhotoBackupWifiOnlyChange = { vm.setAutoPhotoBackupWifiOnly(it) },
                                         onAutoPhotoBackupDeleteOrigChange = { vm.setAutoPhotoBackupDeleteOriginal(it) },
                                         onTriggerAutoPhotoBackupNow = { vm.triggerAutoPhotoBackupNow() },
                                         onAppLockToggle = { enabled, pin -> vm.setAppLockEnabled(enabled, pin) },
+                                        onSecureScreenModeChange = { vm.setSecureScreenMode(it) },
                                         onClearCache = { vm.clearCache() },
                                         onMaxUploadLimitChange = { vm.setMaxUploadFileSizeBytes(it) },
+                                        onPreserveOriginalPhotoQualityChange = { vm.setPreserveOriginalPhotoQuality(it) },
+                                        onTdlibCacheLimitChange = { vm.setTdlibCacheLimitMb(it) },
+                                        onCreateFolderAndReturn = { name, parentId, color, isVault, cb ->
+                                            vm.createFolderAndSelect(name, parentId, color, isVault, cb)
+                                        },
                                         onThemeChange = { vm.setThemeMode(it) },
                                         onGridSizeChange = { vm.setGridSize(it) },
                                         onLanguageChange = { vm.setLanguage(it) },
@@ -661,7 +757,12 @@ class MainActivity : AppCompatActivity() {
                                         initialFileId = route.clientFileId,
                                         folders = allFolders,
                                         confirmBeforeDelete = preferences.confirmBeforeDelete,
+                                        vaultUnlocked = vaultUnlocked,
+                                        recentFolderIds = preferences.recentFolderIds,
                                         ensureLocalPreview = { vm.ensurePreviewLocalPath(it) },
+                                        onCreateFolder = { name, parentId, color, isVault, cb ->
+                                            vm.createFolderAndSelect(name, parentId, color, isVault, cb)
+                                        },
                                         onBack = { navController.popBackStack() },
                                         onDownload = { vm.downloadFile(it) },
                                         onToggleFavorite = { vm.toggleFavorite(it) },
@@ -675,9 +776,32 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
+                    if (showVaultPinDialog) {
+                        VaultPinFallbackDialog(
+                            lockoutRemainingSeconds = pinLockoutSec,
+                            onSubmitPin = { pin -> vm.verifyPinAndUnlockVault(pin) },
+                            onDismiss = { showVaultPinDialog = false }
+                        )
+                    }
+
+                    pendingEncryptedBackupRaw?.let { raw ->
+                        BackupPassphraseDialog(
+                            isExportMode = false,
+                            onConfirm = { passphrase ->
+                                vm.importBackupRaw(raw, passphrase)
+                                pendingEncryptedBackupRaw = null
+                            },
+                            onDismiss = { pendingEncryptedBackupRaw = null }
+                        )
+                    }
+
                     updateCheckResult?.let { info ->
                         UpdateCheckDialog(
                             info = info,
+                            downloadState = updateDownloadState,
+                            onDownloadApkInApp = { vm.downloadUpdateApk(info) },
+                            onCancelDownload = { vm.cancelUpdateDownload() },
+                            onInstallApk = { apkFile -> triggerApkInstall(apkFile) },
                             onOpenRelease = { url ->
                                 vm.dismissUpdateDialog()
                                 runCatching {

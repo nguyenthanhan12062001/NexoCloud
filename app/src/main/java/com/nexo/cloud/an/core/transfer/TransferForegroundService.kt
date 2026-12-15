@@ -68,13 +68,19 @@ class TransferForegroundService : Service() {
                         0
                     }
                     val speed = running.sumOf { it.speedBytesPerSec.coerceAtLeast(0L) }
+                    val etaSeconds = if (speed > 0L && totalBytes > doneBytes) {
+                        (totalBytes - doneBytes) / speed
+                    } else {
+                        0L
+                    }
                     val leadTask = running.firstOrNull() ?: queued.firstOrNull()
                     val updated = buildNotification(
                         activeCount = active.size,
                         currentFile = leadTask,
                         percent = percent,
                         indeterminate = totalBytes <= 0L,
-                        speedBytesPerSec = speed
+                        speedBytesPerSec = speed,
+                        etaSeconds = etaSeconds
                     )
                     val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                     manager?.notify(NOTIFICATION_ID, updated)
@@ -83,6 +89,12 @@ class TransferForegroundService : Service() {
         }
 
         return START_NOT_STICKY
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        val app = applicationContext as? NexoCloudApp
+        app?.transferManager?.pauseAllActiveTasks()
+        stopSelfSafely()
     }
 
     private fun startForegroundSafely(notification: Notification) {
@@ -109,7 +121,8 @@ class TransferForegroundService : Service() {
         currentFile: TransferTaskEntity?,
         percent: Int,
         indeterminate: Boolean,
-        speedBytesPerSec: Long
+        speedBytesPerSec: Long,
+        etaSeconds: Long = 0L
     ): Notification {
         BackgroundPermissionHelper.ensureTransferNotificationChannel(this)
 
@@ -138,8 +151,13 @@ class TransferForegroundService : Service() {
             currentFile == null -> getString(R.string.transfer_notif_preparing)
             currentFile.status == TransferStatus.RUNNING -> {
                 val speed = Formatters.formatSpeed(speedBytesPerSec)
-                if (speed.isNotEmpty()) "${currentFile.fileName} • $percent% • $speed"
-                else "${currentFile.fileName} • $percent%"
+                val eta = Formatters.formatEta(etaSeconds)
+                buildList {
+                    add(currentFile.fileName)
+                    add("$percent%")
+                    if (speed.isNotEmpty()) add(speed)
+                    if (eta.isNotEmpty()) add("~$eta")
+                }.joinToString(" • ")
             }
             else -> "${currentFile.fileName} • ${getString(R.string.transfer_queued)}"
         }

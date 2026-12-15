@@ -2,12 +2,12 @@
   "activeChannel": "stable",
   "minimumSupportedVersionCode": 1,
   "stable": {
-    "versionName": "1.4.0",
-    "versionCode": 7,
-    "releaseDate": "2026-12-10",
-    "tag": "v1.4.0",
+    "versionName": "1.5.0",
+    "versionCode": 8,
+    "releaseDate": "2026-12-15",
+    "tag": "v1.5.0",
     "commitSha": "",
-    "releaseNotes": "Added Multi-User Shared Cloud (private groups with [NexoCloud:Shared] filter, invite links, and pinned folder metadata sync), Share-to-NexoCloud external upload receiver, and Foreground Service live transfer notifications with auto-retry on reconnect."
+    "releaseNotes": "Original-quality photo uploads by default, reliable auto-backup SHA cache & monthly target folder, full paginated SyncEngine with realtime TDLib updates, FloodWait & Telegram Premium 4GB support, Android 15/16 ForegroundService timeout handling, salted PBKDF2 PIN & encrypted metadata backup, Select All & size summary, unified Tree FolderPicker, screen capture protection (FLAG_SECURE), and polished About & Settings UI."
   },
   "beta": {
     "versionName": "1.0.0-beta.1",
@@ -18,6 +18,15 @@
     "releaseNotes": "Initial beta candidate for NexoCloud."
   },
   "history": [
+    {
+      "channel": "stable",
+      "versionName": "1.5.0",
+      "versionCode": 8,
+      "releaseDate": "2026-12-15",
+      "tag": "v1.5.0",
+      "commitSha": "",
+      "notes": "Original-quality photo uploads, reliable Auto-Backup SHA cache & target folder tree, full SyncEngine pagination + realtime UpdateNewMessage, FloodWait & 4GB Premium limit, ForegroundService onTimeout, PBKDF2 PIN + encrypted backup export, Select All with total size, Screen Capture Block (FLAG_SECURE), and About & UI polish."
+    },
     {
       "channel": "stable",
       "versionName": "1.4.0",

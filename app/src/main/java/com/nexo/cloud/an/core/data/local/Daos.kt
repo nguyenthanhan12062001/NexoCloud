@@ -166,6 +166,9 @@ interface TransferDao {
         updatedAt: Long
     )
 
+    @Query("UPDATE transfer_tasks SET floodWaitUntilMs = :untilMs, retryCount = :retryCount, updatedAt = :updatedAt WHERE taskId = :taskId")
+    suspend fun updateRetryMetadata(taskId: String, untilMs: Long, retryCount: Int, updatedAt: Long)
+
     @Query("UPDATE transfer_tasks SET telegramFileId = :tdFileId, updatedAt = :updatedAt WHERE taskId = :taskId")
     suspend fun updateTelegramFileId(taskId: String, tdFileId: Int, updatedAt: Long)
 
@@ -213,6 +216,9 @@ interface SyncCheckpointDao {
 interface AutoBackupRecordDao {
     @Query("SELECT COUNT(*) FROM auto_backup_records WHERE telegramPeerId = :peerId AND (docUri = :docUri OR sha256 = :sha256)")
     suspend fun countExisting(peerId: Long, docUri: String, sha256: String): Int
+
+    @Query("SELECT * FROM auto_backup_records WHERE docUri = :docUri LIMIT 1")
+    suspend fun getByDocUri(docUri: String): AutoBackupRecordEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(record: AutoBackupRecordEntity)

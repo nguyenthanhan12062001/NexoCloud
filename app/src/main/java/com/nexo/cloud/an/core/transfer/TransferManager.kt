@@ -2,6 +2,7 @@ package com.nexo.cloud.an.core.transfer
 
 import android.app.RecoverableSecurityException
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.IntentSender
 import android.net.ConnectivityManager
@@ -13,17 +14,24 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import androidx.documentfile.provider.DocumentFile
 import com.nexo.cloud.an.R
 import com.nexo.cloud.an.core.data.local.ActivityDao
 import com.nexo.cloud.an.core.data.local.ActivityEntity
+import com.nexo.cloud.an.core.data.local.AutoBackupRecordDao
+import com.nexo.cloud.an.core.data.local.AutoBackupRecordEntity
 import com.nexo.cloud.an.core.data.local.FileDao
 import com.nexo.cloud.an.core.data.local.FileEntity
+import com.nexo.cloud.an.core.data.local.FolderDao
 import com.nexo.cloud.an.core.data.local.TransferDao
 import com.nexo.cloud.an.core.data.local.TransferTaskEntity
+import com.nexo.cloud.an.core.data.preferences.AppPreferences
+import com.nexo.cloud.an.core.data.preferences.SettingsStore
 import com.nexo.cloud.an.core.model.LinkStatus
 import com.nexo.cloud.an.core.model.TransferStatus
 import com.nexo.cloud.an.core.model.TransferType
 import com.nexo.cloud.an.core.telegram.TdLibTelegramGateway
+import com.nexo.cloud.an.core.telegram.TelegramFloodWaitException
 import com.nexo.cloud.an.core.telegram.TelegramGateway
 import com.nexo.cloud.an.core.util.HashUtils
 import com.nexo.cloud.an.core.util.ThumbnailHelper
@@ -32,20 +40,24 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 sealed interface TransferUserNotice {
     data class SourceDeleteRequiresPermission(
@@ -62,17 +74,25 @@ class TransferManager(
     private val context: Context,
     private val gateway: TelegramGateway,
     private val fileDao: FileDao,
+    private val folderDao: FolderDao,
     private val transferDao: TransferDao,
-    private val activityDao: ActivityDao
+    private val activityDao: ActivityDao,
+    private val autoBackupRecordDao: AutoBackupRecordDao,
+    private val settingsStore: SettingsStore
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val concurrencyLimit = Semaphore(2)
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val lastProgressTick = ConcurrentHashMap<Int, Pair<Long, Long>>() // tdFileId -> (timeMs, bytes)
     private val networkInterruptedTaskIds = ConcurrentHashMap.newKeySet<String>()
+    private val floodResumeJobs = ConcurrentHashMap<String, Job>()
+    private val completedSinceOptimize = AtomicInteger(0)
 
     private val _notices = MutableSharedFlow<TransferUserNotice>(extraBufferCapacity = 16)
     val notices: SharedFlow<TransferUserNotice> = _notices.asSharedFlow()
+
+    private val _floodWaitUntilMs = MutableStateFlow(0L)
+    val floodWaitUntilMs: StateFlow<Long> = _floodWaitUntilMs.asStateFlow()
 
     private val connectivityManager =
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -124,9 +144,16 @@ class TransferManager(
         folderId: String?,
         deleteOriginalAfterUpload: Boolean,
         skipDuplicates: Boolean = false,
-        maxUploadFileSizeBytes: Long = TELEGRAM_MAX_FILE_BYTES
+        maxUploadFileSizeBytes: Long = AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES,
+        isAutoBackup: Boolean = false
     ) {
-        val effectiveLimit = maxUploadFileSizeBytes.coerceIn(10L * 1024L * 1024L, TELEGRAM_MAX_FILE_BYTES)
+        val prefs = settingsStore.preferences.first()
+        val maxCeiling = if (prefs.isTelegramPremium || gateway.isPremiumUser.value) {
+            AppPreferences.TELEGRAM_PREMIUM_MAX_UPLOAD_BYTES
+        } else {
+            AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES
+        }
+        val effectiveLimit = maxUploadFileSizeBytes.coerceIn(10L * 1024L * 1024L, maxCeiling)
         var skippedDuplicates = 0
         var rejectedOversize = 0
 
@@ -172,7 +199,8 @@ class TransferManager(
                     errorMessage = if (stagingFile == null) "Unable to read source file" else null,
                     createdAt = now,
                     updatedAt = now,
-                    sha256 = sha256
+                    sha256 = sha256,
+                    isAutoBackup = isAutoBackup
                 )
                 transferDao.upsert(task)
                 if (stagingFile != null) {
@@ -194,7 +222,6 @@ class TransferManager(
         clientFileId: String,
         saveToUserDownloads: Boolean = true
     ): Result<String> {
-        // Mandatory rule: always query Room by clientFileId -> telegramPeerId + telegramMessageId first
         val record = fileDao.getById(clientFileId)
             ?: return Result.failure(IllegalStateException("File record not found"))
         if (record.linkStatus == LinkStatus.MISSING_ON_CLOUD) {
@@ -227,6 +254,7 @@ class TransferManager(
     fun pauseTask(taskId: String) {
         scope.launch {
             val task = transferDao.getById(taskId) ?: return@launch
+            floodResumeJobs.remove(taskId)?.cancel()
             activeJobs.remove(taskId)?.cancel()
             if (task.telegramFileId != 0) {
                 if (task.type == TransferType.DOWNLOAD) {
@@ -251,10 +279,11 @@ class TransferManager(
         scope.launch {
             val task = transferDao.getById(taskId) ?: return@launch
             networkInterruptedTaskIds.remove(taskId)
+            floodResumeJobs.remove(taskId)?.cancel()
             transferDao.updateProgress(
                 taskId = taskId,
                 status = TransferStatus.QUEUED,
-                bytes = 0L,
+                bytes = task.bytesTransferred,
                 total = task.totalBytes,
                 speed = 0L,
                 error = null,
@@ -273,6 +302,7 @@ class TransferManager(
         scope.launch {
             val active = transferDao.getByStatuses(listOf(TransferStatus.RUNNING, TransferStatus.QUEUED))
             for (task in active) {
+                floodResumeJobs.remove(task.taskId)?.cancel()
                 activeJobs.remove(task.taskId)?.cancel()
                 if (task.telegramFileId != 0) {
                     if (task.type == TransferType.DOWNLOAD) {
@@ -300,10 +330,11 @@ class TransferManager(
             if (failed.isEmpty()) return@launch
             for (task in failed) {
                 networkInterruptedTaskIds.remove(task.taskId)
+                floodResumeJobs.remove(task.taskId)?.cancel()
                 transferDao.updateProgress(
                     taskId = task.taskId,
                     status = TransferStatus.QUEUED,
-                    bytes = 0L,
+                    bytes = task.bytesTransferred,
                     total = task.totalBytes,
                     speed = 0L,
                     error = null,
@@ -323,6 +354,7 @@ class TransferManager(
         scope.launch {
             val task = transferDao.getById(taskId) ?: return@launch
             networkInterruptedTaskIds.remove(taskId)
+            floodResumeJobs.remove(taskId)?.cancel()
             activeJobs.remove(taskId)?.cancel()
             if (task.telegramFileId != 0) {
                 if (task.type == TransferType.DOWNLOAD) {
@@ -399,7 +431,7 @@ class TransferManager(
                     transferDao.updateProgress(
                         taskId = taskId,
                         status = TransferStatus.QUEUED,
-                        bytes = 0L,
+                        bytes = task.bytesTransferred,
                         total = task.totalBytes,
                         speed = 0L,
                         error = null,
@@ -417,6 +449,48 @@ class TransferManager(
             }
             if (retriedAny) {
                 TransferForegroundService.start(context)
+            }
+        }
+    }
+
+    private suspend fun waitForFloodWaitIfActive() {
+        while (true) {
+            val now = System.currentTimeMillis()
+            val until = _floodWaitUntilMs.value
+            if (until <= now) {
+                if (until != 0L) _floodWaitUntilMs.value = 0L
+                break
+            }
+            delay(minOf(1000L, until - now))
+        }
+    }
+
+    private suspend fun handleFloodWaitException(task: TransferTaskEntity, ex: TelegramFloodWaitException) {
+        val waitSec = ex.waitSeconds.coerceIn(5, 3600)
+        val untilMs = System.currentTimeMillis() + waitSec * 1000L
+        _floodWaitUntilMs.value = maxOf(_floodWaitUntilMs.value, untilMs)
+        val msg = context.getString(R.string.flood_wait_paused, waitSec)
+        _notices.emit(TransferUserNotice.Info(msg))
+        transferDao.updateRetryMetadata(task.taskId, untilMs, task.retryCount + 1, System.currentTimeMillis())
+        transferDao.updateProgress(
+            taskId = task.taskId,
+            status = TransferStatus.PAUSED,
+            bytes = task.bytesTransferred,
+            total = task.totalBytes,
+            speed = 0L,
+            error = msg,
+            updatedAt = System.currentTimeMillis()
+        )
+        // Schedule automatic resume right after FloodWait expires
+        floodResumeJobs[task.taskId]?.cancel()
+        floodResumeJobs[task.taskId] = scope.launch {
+            delay(waitSec * 1000L + 500L)
+            if (_floodWaitUntilMs.value <= System.currentTimeMillis()) {
+                _floodWaitUntilMs.value = 0L
+            }
+            val latest = transferDao.getById(task.taskId)
+            if (latest != null && latest.status == TransferStatus.PAUSED) {
+                resumeOrRetryTask(task.taskId)
             }
         }
     }
@@ -441,6 +515,7 @@ class TransferManager(
 
     private fun launchUploadJob(taskId: String) {
         val job = scope.launch {
+            waitForFloodWaitIfActive()
             concurrencyLimit.withPermit {
                 try {
                     val task = transferDao.getById(taskId) ?: return@withPermit
@@ -456,8 +531,9 @@ class TransferManager(
                         return@withPermit
                     }
 
+                    val prefs = settingsStore.preferences.first()
                     transferDao.updateProgress(
-                        taskId, TransferStatus.RUNNING, 0L, task.totalBytes, 0L, null, System.currentTimeMillis()
+                        taskId, TransferStatus.RUNNING, task.bytesTransferred, task.totalBytes, 0L, null, System.currentTimeMillis()
                     )
 
                     val newClientFileId = UUID.randomUUID().toString()
@@ -478,6 +554,7 @@ class TransferManager(
                         thumbWidth = localThumb?.width,
                         thumbHeight = localThumb?.height,
                         durationSec = localThumb?.durationSec,
+                        sendPhotosAsDocument = prefs.preserveOriginalPhotoQuality,
                         onTdFileAssigned = { tdFileId ->
                             scope.launch {
                                 transferDao.updateTelegramFileId(taskId, tdFileId, System.currentTimeMillis())
@@ -487,6 +564,11 @@ class TransferManager(
 
                     if (uploadResult.isFailure) {
                         val ex = uploadResult.exceptionOrNull()
+                        if (ex is TelegramFloodWaitException) {
+                            val current = transferDao.getById(taskId) ?: task
+                            handleFloodWaitException(current, ex)
+                            return@withPermit
+                        }
                         val rawErr = ex?.message ?: "Upload failed"
                         val netErr = isNetworkError(ex, rawErr)
                         if (netErr) networkInterruptedTaskIds.add(taskId)
@@ -501,6 +583,17 @@ class TransferManager(
                     // Mandatory: commit Room FileEntity ONLY after Telegram confirms permanent message
                     val uploaded = uploadResult.getOrThrow()
                     val finalSize = if (uploaded.finalFileSize > 0L) uploaded.finalFileSize else task.totalBytes
+
+                    // Validate target folder wasn't deleted during a long upload
+                    var resolvedFolderId = task.folderId
+                    if (!resolvedFolderId.isNullOrBlank()) {
+                        val folder = folderDao.getById(resolvedFolderId)
+                        if (folder == null || folder.telegramPeerId != uploaded.telegramPeerId) {
+                            resolvedFolderId = null
+                            _notices.emit(TransferUserNotice.Info(context.getString(R.string.transfer_folder_missing_fallback)))
+                        }
+                    }
+
                     val entity = FileEntity(
                         clientFileId = newClientFileId,
                         telegramPeerId = uploaded.telegramPeerId,
@@ -511,7 +604,7 @@ class TransferManager(
                         mimeType = task.mimeType,
                         fileSize = finalSize,
                         category = TdLibTelegramGateway.categorizeFile(task.fileName, task.mimeType),
-                        folderId = task.folderId,
+                        folderId = resolvedFolderId,
                         isFavorite = false,
                         tagsCsv = "",
                         uploadedAt = uploaded.uploadedAtMillis,
@@ -525,6 +618,23 @@ class TransferManager(
                         sha256 = task.sha256
                     )
                     fileDao.upsert(entity)
+
+                    // Record Auto-Backup completion ONLY AFTER Telegram + Room both succeeded
+                    if (task.isAutoBackup && !task.sourceUriString.isNullOrBlank() && !task.sha256.isNullOrBlank()) {
+                        val docLastMod = runCatching {
+                            DocumentFile.fromSingleUri(context, Uri.parse(task.sourceUriString))?.lastModified() ?: 0L
+                        }.getOrDefault(0L)
+                        autoBackupRecordDao.upsert(
+                            AutoBackupRecordEntity(
+                                docUri = task.sourceUriString,
+                                sha256 = task.sha256,
+                                telegramPeerId = uploaded.telegramPeerId,
+                                backedUpAt = System.currentTimeMillis(),
+                                fileSize = finalSize,
+                                lastModified = docLastMod
+                            )
+                        )
+                    }
 
                     if (entity.thumbnailCachePath == null && uploaded.thumbnailFileId != null && uploaded.thumbnailFileId != 0) {
                         scope.launch {
@@ -547,10 +657,12 @@ class TransferManager(
                             clientFileId = newClientFileId,
                             telegramMessageId = uploaded.telegramMessageId,
                             telegramFileId = uploaded.telegramFileId,
+                            folderId = resolvedFolderId,
                             status = TransferStatus.COMPLETED,
                             bytesTransferred = finalSize,
                             totalBytes = finalSize,
                             speedBytesPerSec = 0L,
+                            errorMessage = null,
                             updatedAt = System.currentTimeMillis()
                         )
                     )
@@ -564,9 +676,14 @@ class TransferManager(
                             timestamp = System.currentTimeMillis()
                         )
                     )
+                    maybeOptimizeTdLibCache(prefs)
                 } catch (e: Throwable) {
                     if (e is CancellationException) throw e
                     val currentTask = transferDao.getById(taskId)
+                    if (e is TelegramFloodWaitException && currentTask != null) {
+                        handleFloodWaitException(currentTask, e)
+                        return@withPermit
+                    }
                     val bytes = currentTask?.bytesTransferred ?: 0L
                     val total = currentTask?.totalBytes ?: 1L
                     val netErr = isNetworkError(e, e.message)
@@ -588,6 +705,7 @@ class TransferManager(
 
     private fun launchDownloadJob(taskId: String, saveToUserDownloads: Boolean) {
         val job = scope.launch {
+            waitForFloodWaitIfActive()
             concurrencyLimit.withPermit {
                 try {
                     val task = transferDao.getById(taskId) ?: return@withPermit
@@ -604,19 +722,24 @@ class TransferManager(
                         return@withPermit
                     }
 
+                    val prefs = settingsStore.preferences.first()
                     transferDao.updateProgress(
-                        taskId, TransferStatus.RUNNING, 0L, record.fileSize, 0L, null, System.currentTimeMillis()
+                        taskId, TransferStatus.RUNNING, task.bytesTransferred, record.fileSize, 0L, null, System.currentTimeMillis()
                     )
 
                     // Mandatory: verify exact message (telegramPeerId + telegramMessageId) and extract media
                     val remoteRes = gateway.retrieveMessageMedia(record.telegramPeerId, record.telegramMessageId)
                     if (remoteRes.isFailure) {
                         val ex = remoteRes.exceptionOrNull()
+                        if (ex is TelegramFloodWaitException) {
+                            handleFloodWaitException(task, ex)
+                            return@withPermit
+                        }
                         val netErr = isNetworkError(ex, ex?.message)
                         if (netErr) {
                             networkInterruptedTaskIds.add(taskId)
                             transferDao.updateProgress(
-                                taskId, TransferStatus.FAILED, 0L, record.fileSize, 0L,
+                                taskId, TransferStatus.FAILED, task.bytesTransferred, record.fileSize, 0L,
                                 context.getString(R.string.transfer_error_network), System.currentTimeMillis()
                             )
                         } else {
@@ -635,6 +758,10 @@ class TransferManager(
                     val dlRes = gateway.downloadTelegramFile(remote.telegramFileId, priority = 32)
                     if (dlRes.isFailure) {
                         val ex = dlRes.exceptionOrNull()
+                        if (ex is TelegramFloodWaitException) {
+                            handleFloodWaitException(task, ex)
+                            return@withPermit
+                        }
                         val rawErr = ex?.message ?: "Download failed"
                         val netErr = isNetworkError(ex, rawErr)
                         if (netErr) networkInterruptedTaskIds.add(taskId)
@@ -648,7 +775,7 @@ class TransferManager(
 
                     val tdCachedPath = dlRes.getOrThrow()
                     val finalLocalPath = if (saveToUserDownloads) {
-                        copyToUserDownloadsFolder(File(tdCachedPath), record.fileName)
+                        exportToDownloadsAndCache(File(tdCachedPath), record.fileName, record.mimeType)
                     } else {
                         tdCachedPath
                     }
@@ -692,9 +819,14 @@ class TransferManager(
                             )
                         )
                     }
+                    maybeOptimizeTdLibCache(prefs)
                 } catch (e: Throwable) {
                     if (e is CancellationException) throw e
                     val currentTask = transferDao.getById(taskId)
+                    if (e is TelegramFloodWaitException && currentTask != null) {
+                        handleFloodWaitException(currentTask, e)
+                        return@withPermit
+                    }
                     val bytes = currentTask?.bytesTransferred ?: 0L
                     val total = currentTask?.totalBytes ?: 1L
                     val netErr = isNetworkError(e, e.message)
@@ -712,6 +844,15 @@ class TransferManager(
             }
         }
         activeJobs[taskId] = job
+    }
+
+    private fun maybeOptimizeTdLibCache(prefs: AppPreferences) {
+        if (completedSinceOptimize.incrementAndGet() % 5 == 0) {
+            scope.launch {
+                val limitBytes = prefs.tdlibCacheLimitMb.toLong() * 1024L * 1024L
+                gateway.optimizeStorage(limitBytes)
+            }
+        }
     }
 
     private data class UriMeta(val fileName: String, val mimeType: String?, val sizeBytes: Long)
@@ -745,11 +886,40 @@ class TransferManager(
         }.getOrNull()
     }
 
-    private fun copyToUserDownloadsFolder(sourceFile: File, displayFileName: String): String {
+    private fun exportToDownloadsAndCache(
+        sourceFile: File,
+        displayFileName: String,
+        mimeType: String?
+    ): String {
+        val safeName = displayFileName.replace(Regex("[/\\\\]"), "_")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeType ?: "application/octet-stream")
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/NexoCloud")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (itemUri != null) {
+                    resolver.openOutputStream(itemUri)?.use { out ->
+                        FileInputStream(sourceFile).use { input ->
+                            input.copyTo(out)
+                        }
+                    }
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    resolver.update(itemUri, values, null, null)
+                }
+            }
+            // Keep app-accessible cached path so preview, FileProvider share, and delete-local stay functional
+            if (sourceFile.exists()) return sourceFile.absolutePath
+        }
+
         val baseDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             ?: File(context.filesDir, "downloads")
         val nexoDir = File(baseDir, "NexoCloud").apply { mkdirs() }
-        val safeName = displayFileName.replace(Regex("[/\\\\]"), "_")
         var target = File(nexoDir, safeName)
         if (target.exists()) {
             val stem = safeName.substringBeforeLast('.')
@@ -830,7 +1000,8 @@ class TransferManager(
     }
 
     companion object {
-        const val TELEGRAM_MAX_FILE_BYTES = 2000L * 1024L * 1024L
+        const val TELEGRAM_MAX_FILE_BYTES = AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES
+        const val TELEGRAM_PREMIUM_MAX_FILE_BYTES = AppPreferences.TELEGRAM_PREMIUM_MAX_UPLOAD_BYTES
 
         fun isReadOnlyPhotoPickerUri(uri: Uri): Boolean {
             return uri.authority == MediaStore.AUTHORITY &&

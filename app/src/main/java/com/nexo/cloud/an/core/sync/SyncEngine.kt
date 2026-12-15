@@ -19,7 +19,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class SyncEngine(
     private val gateway: TelegramGateway,
@@ -29,6 +31,7 @@ class SyncEngine(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
+    private val reconcileOffsets = ConcurrentHashMap<Long, Int>()
 
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
@@ -42,6 +45,28 @@ class SyncEngine(
                     if (existing != null) {
                         fileDao.updateLinkStatus(existing.clientFileId, LinkStatus.MISSING_ON_CLOUD)
                     }
+                }
+            }
+        }
+
+        // Real-time ingestion of new messages arriving in any synced peer
+        scope.launch {
+            gateway.newMessageEvents.collect { remote ->
+                if (isInternalBackupFile(remote)) return@collect
+                val checkpoint = checkpointDao.getForPeer(remote.telegramPeerId) ?: return@collect
+                val existing = fileDao.getByTelegramRef(remote.telegramPeerId, remote.telegramMessageId)
+                if (existing == null) {
+                    val entity = remote.toNewEntity()
+                    fileDao.upsert(entity)
+                    prefetchThumbnailAsync(entity.clientFileId, remote.thumbnailFileId)
+                }
+                if (remote.telegramMessageId > checkpoint.lastSyncedMessageId) {
+                    checkpointDao.upsert(
+                        checkpoint.copy(
+                            lastSyncedMessageId = remote.telegramMessageId,
+                            lastSyncedAt = System.currentTimeMillis()
+                        )
+                    )
                 }
             }
         }
@@ -63,8 +88,9 @@ class SyncEngine(
                 var highestMessageIdSeen = lastSyncedId
                 var importedCount = 0
                 var reachedCheckpoint = false
+                var historyExhausted = false
                 var pages = 0
-                val maxPages = if (lastSyncedId == 0L) 20 else 6
+                val maxPages = if (lastSyncedId == 0L) 200 else 30
 
                 while (!reachedCheckpoint && pages < maxPages) {
                     pages++
@@ -79,7 +105,10 @@ class SyncEngine(
                         )
                     }
                     val batch = batchResult.getOrThrow()
-                    if (batch.isEmpty()) break
+                    if (batch.isEmpty()) {
+                        historyExhausted = true
+                        break
+                    }
 
                     for (remote in batch) {
                         if (remote.telegramMessageId > highestMessageIdSeen) {
@@ -93,28 +122,7 @@ class SyncEngine(
 
                         val existing = fileDao.getByTelegramRef(remote.telegramPeerId, remote.telegramMessageId)
                         if (existing == null) {
-                            val entity = FileEntity(
-                                clientFileId = UUID.randomUUID().toString(),
-                                telegramPeerId = remote.telegramPeerId,
-                                telegramMessageId = remote.telegramMessageId,
-                                telegramFileId = remote.telegramFileId,
-                                fileName = remote.fileName,
-                                originalFileName = remote.fileName,
-                                mimeType = remote.mimeType,
-                                fileSize = remote.fileSize,
-                                category = remote.category,
-                                folderId = null,
-                                isFavorite = false,
-                                tagsCsv = "",
-                                uploadedAt = remote.uploadedAtMillis,
-                                durationSec = remote.durationSec,
-                                width = remote.width,
-                                height = remote.height,
-                                thumbnailCachePath = null,
-                                localFilePath = remote.localPathIfCached,
-                                isUserDownloaded = false,
-                                linkStatus = LinkStatus.LINKED
-                            )
+                            val entity = remote.toNewEntity()
                             fileDao.upsert(entity)
                             importedCount++
                             prefetchThumbnailAsync(entity.clientFileId, remote.thumbnailFileId)
@@ -130,7 +138,7 @@ class SyncEngine(
                                 )
                             )
                             val thumbMissing = existing.thumbnailCachePath.isNullOrBlank() ||
-                                !java.io.File(existing.thumbnailCachePath).exists()
+                                !File(existing.thumbnailCachePath).exists()
                             if (thumbMissing) {
                                 prefetchThumbnailAsync(existing.clientFileId, remote.thumbnailFileId)
                             }
@@ -138,24 +146,46 @@ class SyncEngine(
                     }
 
                     val oldestInBatch = batch.minOfOrNull { it.telegramMessageId } ?: 0L
-                    if (oldestInBatch == 0L || oldestInBatch == fromMessageId) break
+                    if (oldestInBatch == 0L || oldestInBatch == fromMessageId) {
+                        historyExhausted = true
+                        break
+                    }
                     fromMessageId = oldestInBatch
                 }
 
-                // Reconcile recent entries to detect deleted Telegram messages
-                val currentFiles = fileDao.getAllForPeerSnapshot(peerId).take(30)
-                for (record in currentFiles) {
-                    val exists = gateway.verifyMessageExists(record.telegramPeerId, record.telegramMessageId)
-                    val targetStatus = if (exists) LinkStatus.LINKED else LinkStatus.MISSING_ON_CLOUD
-                    if (record.linkStatus != targetStatus) {
-                        fileDao.updateLinkStatus(record.clientFileId, targetStatus)
+                // Rotating batch reconciliation across ALL peer records so older deletions are also caught
+                val allPeerFiles = fileDao.getAllForPeerSnapshot(peerId).sortedByDescending { it.uploadedAt }
+                if (allPeerFiles.isNotEmpty()) {
+                    val windowSize = if (fullRescan) minOf(120, allPeerFiles.size) else minOf(60, allPeerFiles.size)
+                    val startOffset = (reconcileOffsets[peerId] ?: 0).let {
+                        if (it >= allPeerFiles.size) 0 else it
                     }
+                    val toVerify = ArrayList<FileEntity>(windowSize)
+                    for (i in 0 until windowSize) {
+                        toVerify.add(allPeerFiles[(startOffset + i) % allPeerFiles.size])
+                    }
+                    reconcileOffsets[peerId] = (startOffset + windowSize) % allPeerFiles.size
+
+                    for (record in toVerify) {
+                        val exists = gateway.verifyMessageExists(record.telegramPeerId, record.telegramMessageId)
+                        val targetStatus = if (exists) LinkStatus.LINKED else LinkStatus.MISSING_ON_CLOUD
+                        if (record.linkStatus != targetStatus) {
+                            fileDao.updateLinkStatus(record.clientFileId, targetStatus)
+                        }
+                    }
+                }
+
+                // Advance checkpoint only if incremental sync or initial scan completed cleanly without truncating older history
+                val checkpointToSave = if (lastSyncedId == 0L && !historyExhausted && pages >= maxPages) {
+                    0L
+                } else {
+                    highestMessageIdSeen
                 }
 
                 checkpointDao.upsert(
                     SyncCheckpointEntity(
                         telegramPeerId = peerId,
-                        lastSyncedMessageId = highestMessageIdSeen,
+                        lastSyncedMessageId = checkpointToSave,
                         lastSyncedAt = System.currentTimeMillis()
                     )
                 )
@@ -176,6 +206,31 @@ class SyncEngine(
                 _isSyncing.value = false
             }
         }
+    }
+
+    private fun TelegramRemoteMedia.toNewEntity(): FileEntity {
+        return FileEntity(
+            clientFileId = UUID.randomUUID().toString(),
+            telegramPeerId = telegramPeerId,
+            telegramMessageId = telegramMessageId,
+            telegramFileId = telegramFileId,
+            fileName = fileName,
+            originalFileName = fileName,
+            mimeType = mimeType,
+            fileSize = fileSize,
+            category = category,
+            folderId = null,
+            isFavorite = false,
+            tagsCsv = "",
+            uploadedAt = uploadedAtMillis,
+            durationSec = durationSec,
+            width = width,
+            height = height,
+            thumbnailCachePath = null,
+            localFilePath = localPathIfCached,
+            isUserDownloaded = false,
+            linkStatus = LinkStatus.LINKED
+        )
     }
 
     private fun prefetchThumbnailAsync(clientFileId: String, thumbnailFileId: Int?) {

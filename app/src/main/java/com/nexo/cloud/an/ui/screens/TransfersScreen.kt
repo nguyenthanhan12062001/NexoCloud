@@ -42,6 +42,7 @@ import com.nexo.cloud.an.ui.util.Formatters
 fun TransfersScreen(
     transfers: List<TransferTaskEntity>,
     isNetworkAvailable: Boolean = true,
+    floodWaitUntilMs: Long = 0L,
     showDiscoveryBanner: Boolean,
     onDismissDiscovery: () -> Unit,
     onSkipDiscovery: () -> Unit,
@@ -56,6 +57,17 @@ fun TransfersScreen(
     onClearFinished: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var floodRemainingSec by remember(floodWaitUntilMs) {
+        mutableIntStateOf(((floodWaitUntilMs - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L).toInt())
+    }
+    LaunchedEffect(floodWaitUntilMs) {
+        while (true) {
+            val remMs = (floodWaitUntilMs - System.currentTimeMillis()).coerceAtLeast(0L)
+            floodRemainingSec = ((remMs + 999L) / 1000L).toInt()
+            if (remMs <= 0L) break
+            kotlinx.coroutines.delay(500L)
+        }
+    }
 
     val activeList = transfers.filter {
         it.status in listOf(TransferStatus.QUEUED, TransferStatus.RUNNING, TransferStatus.PAUSED)
@@ -190,6 +202,36 @@ fun TransfersScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = stringResource(R.string.transfer_offline_banner),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+
+        if (floodRemainingSec > 0) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                border = BorderStroke(1.dp, NexoColors.ErrorRed.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("transfers_flood_wait_banner")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.HourglassTop,
+                        contentDescription = null,
+                        tint = NexoColors.ErrorRed,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.flood_wait_paused, floodRemainingSec),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -412,7 +454,15 @@ private fun TransferTaskCard(
                         else -> {
                             val speed = Formatters.formatSpeed(task.speedBytesPerSec)
                             val bytesText = "${Formatters.formatBytes(task.bytesTransferred)} / ${Formatters.formatBytes(task.totalBytes)}"
-                            if (speed.isNotEmpty()) "$bytesText • $speed" else bytesText
+                            val etaText = if (task.status == TransferStatus.RUNNING && task.speedBytesPerSec > 0L && task.totalBytes > task.bytesTransferred) {
+                                val etaSec = (task.totalBytes - task.bytesTransferred) / task.speedBytesPerSec
+                                Formatters.formatEta(etaSec)
+                            } else ""
+                            buildString {
+                                append(bytesText)
+                                if (speed.isNotEmpty()) append(" • $speed")
+                                if (etaText.isNotEmpty()) append(" • ~$etaText")
+                            }
                         }
                     }
                     Text(

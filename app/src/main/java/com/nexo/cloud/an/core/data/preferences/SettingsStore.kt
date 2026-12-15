@@ -13,6 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.nexo.cloud.an.BuildConfig
 import com.nexo.cloud.an.core.model.GridSizeSetting
 import com.nexo.cloud.an.core.model.PeerType
+import com.nexo.cloud.an.core.model.SecureScreenMode
 import com.nexo.cloud.an.core.model.StoragePeer
 import com.nexo.cloud.an.core.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -34,7 +35,10 @@ data class AppPreferences(
     val notificationsEnabled: Boolean = true,
     val autoDownloadPreviews: Boolean = false,
     val confirmBeforeDelete: Boolean = true,
+    val preserveOriginalPhotoQuality: Boolean = true,
     val maxUploadFileSizeBytes: Long = DEFAULT_MAX_UPLOAD_BYTES,
+    val isTelegramPremium: Boolean = false,
+    val tdlibCacheLimitMb: Int = 2048,
     val downloadDirectoryLabel: String = "Download/NexoCloud",
     val updateChannel: String = BuildConfig.RELEASE_CHANNEL,
     val autoUpdateEnabled: Boolean = true,
@@ -42,20 +46,31 @@ data class AppPreferences(
     val lastPromptedUpdateCode: Int = 0,
     val appLockEnabled: Boolean = false,
     val appLockPinHash: String? = null,
+    val secureScreenMode: SecureScreenMode = SecureScreenMode.OFF,
+    val lastUploadFolderId: String? = null,
+    val recentFolderIds: List<String> = emptyList(),
     val autoMetadataBackupEnabled: Boolean = false,
     val lastAutoMetadataBackupAt: Long = 0L,
     val autoPhotoBackupEnabled: Boolean = false,
     val autoPhotoBackupFolderUri: String? = null,
     val autoPhotoBackupFolderLabel: String = "",
+    val autoPhotoBackupTargetFolderId: String? = null,
+    val autoPhotoBackupOrganizeByMonth: Boolean = false,
+    val autoPhotoBackupRequireCharging: Boolean = false,
     val autoPhotoBackupWifiOnly: Boolean = true,
     val autoPhotoBackupDeleteOriginal: Boolean = false,
     val autoPhotoBackupLastRunAt: Long = 0L,
     val backgroundPermissionPrompted: Boolean = false,
     val pinnedSharedPeerIds: Set<Long> = emptySet()
 ) {
+    val effectiveMaxUploadBytes: Long
+        get() = if (isTelegramPremium) TELEGRAM_PREMIUM_MAX_UPLOAD_BYTES else TELEGRAM_MAX_UPLOAD_BYTES
+
     companion object {
         // Safe ceiling under Telegram's 2 GB per-file upload limit for standard accounts
         const val TELEGRAM_MAX_UPLOAD_BYTES = 2000L * 1024L * 1024L
+        // Safe ceiling under Telegram Premium's 4 GB per-file upload limit
+        const val TELEGRAM_PREMIUM_MAX_UPLOAD_BYTES = 4000L * 1024L * 1024L
         const val DEFAULT_MAX_UPLOAD_BYTES = TELEGRAM_MAX_UPLOAD_BYTES
     }
 }
@@ -76,7 +91,10 @@ class SettingsStore(private val context: Context) {
         val NOTIFICATIONS = booleanPreferencesKey("notifications")
         val AUTO_DOWNLOAD_PREVIEWS = booleanPreferencesKey("auto_download_previews")
         val CONFIRM_BEFORE_DELETE = booleanPreferencesKey("confirm_before_delete")
+        val PRESERVE_ORIGINAL_PHOTO_QUALITY = booleanPreferencesKey("preserve_original_photo_quality")
         val MAX_UPLOAD_FILE_BYTES = longPreferencesKey("max_upload_file_bytes")
+        val IS_TELEGRAM_PREMIUM = booleanPreferencesKey("is_telegram_premium")
+        val TDLIB_CACHE_LIMIT_MB = intPreferencesKey("tdlib_cache_limit_mb")
         val DOWNLOAD_DIR_LABEL = stringPreferencesKey("download_dir_label")
         val UPDATE_CHANNEL = stringPreferencesKey("update_channel")
         val AUTO_UPDATE_ENABLED = booleanPreferencesKey("auto_update_enabled")
@@ -84,11 +102,17 @@ class SettingsStore(private val context: Context) {
         val LAST_PROMPTED_UPDATE_CODE = intPreferencesKey("last_prompted_update_code")
         val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val APP_LOCK_PIN_HASH = stringPreferencesKey("app_lock_pin_hash")
+        val SECURE_SCREEN_MODE = stringPreferencesKey("secure_screen_mode")
+        val LAST_UPLOAD_FOLDER_ID = stringPreferencesKey("last_upload_folder_id")
+        val RECENT_FOLDER_IDS = stringPreferencesKey("recent_folder_ids")
         val AUTO_METADATA_BACKUP = booleanPreferencesKey("auto_metadata_backup")
         val LAST_AUTO_METADATA_BACKUP_AT = longPreferencesKey("last_auto_metadata_backup_at")
         val AUTO_PHOTO_BACKUP_ENABLED = booleanPreferencesKey("auto_photo_backup_enabled")
         val AUTO_PHOTO_BACKUP_FOLDER_URI = stringPreferencesKey("auto_photo_backup_folder_uri")
         val AUTO_PHOTO_BACKUP_FOLDER_LABEL = stringPreferencesKey("auto_photo_backup_folder_label")
+        val AUTO_PHOTO_BACKUP_TARGET_FOLDER_ID = stringPreferencesKey("auto_photo_backup_target_folder_id")
+        val AUTO_PHOTO_BACKUP_ORGANIZE_MONTH = booleanPreferencesKey("auto_photo_backup_organize_month")
+        val AUTO_PHOTO_BACKUP_REQUIRE_CHARGING = booleanPreferencesKey("auto_photo_backup_require_charging")
         val AUTO_PHOTO_BACKUP_WIFI_ONLY = booleanPreferencesKey("auto_photo_backup_wifi_only")
         val AUTO_PHOTO_BACKUP_DELETE_ORIG = booleanPreferencesKey("auto_photo_backup_delete_orig")
         val AUTO_PHOTO_BACKUP_LAST_RUN = longPreferencesKey("auto_photo_backup_last_run")
@@ -97,6 +121,12 @@ class SettingsStore(private val context: Context) {
     }
 
     val preferences: Flow<AppPreferences> = context.nexoDataStore.data.map { prefs ->
+        val isPremium = prefs[Keys.IS_TELEGRAM_PREMIUM] ?: false
+        val maxCeiling = if (isPremium) {
+            AppPreferences.TELEGRAM_PREMIUM_MAX_UPLOAD_BYTES
+        } else {
+            AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES
+        }
         AppPreferences(
             activePeerId = prefs[Keys.ACTIVE_PEER_ID] ?: 0L,
             activePeerTitle = prefs[Keys.ACTIVE_PEER_TITLE] ?: "Saved Messages",
@@ -117,8 +147,11 @@ class SettingsStore(private val context: Context) {
             notificationsEnabled = prefs[Keys.NOTIFICATIONS] ?: true,
             autoDownloadPreviews = prefs[Keys.AUTO_DOWNLOAD_PREVIEWS] ?: false,
             confirmBeforeDelete = prefs[Keys.CONFIRM_BEFORE_DELETE] ?: true,
+            preserveOriginalPhotoQuality = prefs[Keys.PRESERVE_ORIGINAL_PHOTO_QUALITY] ?: true,
             maxUploadFileSizeBytes = (prefs[Keys.MAX_UPLOAD_FILE_BYTES] ?: AppPreferences.DEFAULT_MAX_UPLOAD_BYTES)
-                .coerceIn(10L * 1024L * 1024L, AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES),
+                .coerceIn(10L * 1024L * 1024L, maxCeiling),
+            isTelegramPremium = isPremium,
+            tdlibCacheLimitMb = (prefs[Keys.TDLIB_CACHE_LIMIT_MB] ?: 2048).coerceIn(256, 16384),
             downloadDirectoryLabel = prefs[Keys.DOWNLOAD_DIR_LABEL] ?: "Download/NexoCloud",
             updateChannel = prefs[Keys.UPDATE_CHANNEL] ?: BuildConfig.RELEASE_CHANNEL,
             autoUpdateEnabled = prefs[Keys.AUTO_UPDATE_ENABLED] ?: true,
@@ -126,11 +159,23 @@ class SettingsStore(private val context: Context) {
             lastPromptedUpdateCode = prefs[Keys.LAST_PROMPTED_UPDATE_CODE] ?: 0,
             appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
             appLockPinHash = prefs[Keys.APP_LOCK_PIN_HASH],
+            secureScreenMode = runCatching {
+                SecureScreenMode.valueOf(prefs[Keys.SECURE_SCREEN_MODE] ?: SecureScreenMode.OFF.name)
+            }.getOrDefault(SecureScreenMode.OFF),
+            lastUploadFolderId = prefs[Keys.LAST_UPLOAD_FOLDER_ID]?.takeIf { it.isNotBlank() },
+            recentFolderIds = prefs[Keys.RECENT_FOLDER_IDS]
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?: emptyList(),
             autoMetadataBackupEnabled = prefs[Keys.AUTO_METADATA_BACKUP] ?: false,
             lastAutoMetadataBackupAt = prefs[Keys.LAST_AUTO_METADATA_BACKUP_AT] ?: 0L,
             autoPhotoBackupEnabled = prefs[Keys.AUTO_PHOTO_BACKUP_ENABLED] ?: false,
             autoPhotoBackupFolderUri = prefs[Keys.AUTO_PHOTO_BACKUP_FOLDER_URI],
             autoPhotoBackupFolderLabel = prefs[Keys.AUTO_PHOTO_BACKUP_FOLDER_LABEL] ?: "",
+            autoPhotoBackupTargetFolderId = prefs[Keys.AUTO_PHOTO_BACKUP_TARGET_FOLDER_ID]?.takeIf { it.isNotBlank() },
+            autoPhotoBackupOrganizeByMonth = prefs[Keys.AUTO_PHOTO_BACKUP_ORGANIZE_MONTH] ?: false,
+            autoPhotoBackupRequireCharging = prefs[Keys.AUTO_PHOTO_BACKUP_REQUIRE_CHARGING] ?: false,
             autoPhotoBackupWifiOnly = prefs[Keys.AUTO_PHOTO_BACKUP_WIFI_ONLY] ?: true,
             autoPhotoBackupDeleteOriginal = prefs[Keys.AUTO_PHOTO_BACKUP_DELETE_ORIG] ?: false,
             autoPhotoBackupLastRunAt = prefs[Keys.AUTO_PHOTO_BACKUP_LAST_RUN] ?: 0L,
@@ -155,6 +200,7 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.ACTIVE_PEER_ID] = 0L
             prefs[Keys.ACTIVE_PEER_TITLE] = "Saved Messages"
             prefs[Keys.ACTIVE_PEER_TYPE] = PeerType.SAVED_MESSAGES.name
+            prefs[Keys.IS_TELEGRAM_PREMIUM] = false
             prefs.remove(Keys.PINNED_SHARED_PEER_IDS)
         }
     }
@@ -224,9 +270,32 @@ class SettingsStore(private val context: Context) {
         context.nexoDataStore.edit { it[Keys.CONFIRM_BEFORE_DELETE] = enabled }
     }
 
-    suspend fun setMaxUploadFileSizeBytes(bytes: Long) {
-        val clamped = bytes.coerceIn(10L * 1024L * 1024L, AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES)
+    suspend fun setPreserveOriginalPhotoQuality(enabled: Boolean) {
+        context.nexoDataStore.edit { it[Keys.PRESERVE_ORIGINAL_PHOTO_QUALITY] = enabled }
+    }
+
+    suspend fun setTelegramPremium(isPremium: Boolean) {
+        context.nexoDataStore.edit { prefs ->
+            prefs[Keys.IS_TELEGRAM_PREMIUM] = isPremium
+            val currentMax = prefs[Keys.MAX_UPLOAD_FILE_BYTES] ?: AppPreferences.DEFAULT_MAX_UPLOAD_BYTES
+            if (!isPremium && currentMax > AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES) {
+                prefs[Keys.MAX_UPLOAD_FILE_BYTES] = AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES
+            }
+        }
+    }
+
+    suspend fun setMaxUploadFileSizeBytes(bytes: Long, isPremium: Boolean = false) {
+        val ceiling = if (isPremium) {
+            AppPreferences.TELEGRAM_PREMIUM_MAX_UPLOAD_BYTES
+        } else {
+            AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES
+        }
+        val clamped = bytes.coerceIn(10L * 1024L * 1024L, ceiling)
         context.nexoDataStore.edit { it[Keys.MAX_UPLOAD_FILE_BYTES] = clamped }
+    }
+
+    suspend fun setTdlibCacheLimitMb(limitMb: Int) {
+        context.nexoDataStore.edit { it[Keys.TDLIB_CACHE_LIMIT_MB] = limitMb.coerceIn(256, 16384) }
     }
 
     suspend fun setUpdateChannel(channel: String) {
@@ -260,6 +329,33 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun setSecureScreenMode(mode: SecureScreenMode) {
+        context.nexoDataStore.edit { it[Keys.SECURE_SCREEN_MODE] = mode.name }
+    }
+
+    suspend fun setLastUploadFolderId(folderId: String?) {
+        context.nexoDataStore.edit { prefs ->
+            if (folderId.isNullOrBlank()) {
+                prefs.remove(Keys.LAST_UPLOAD_FOLDER_ID)
+            } else {
+                prefs[Keys.LAST_UPLOAD_FOLDER_ID] = folderId
+            }
+        }
+    }
+
+    suspend fun recordRecentFolder(folderId: String) {
+        if (folderId.isBlank()) return
+        context.nexoDataStore.edit { prefs ->
+            val current = prefs[Keys.RECENT_FOLDER_IDS]
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() && it != folderId }
+                ?: emptyList()
+            val updated = (listOf(folderId) + current).take(5)
+            prefs[Keys.RECENT_FOLDER_IDS] = updated.joinToString(",")
+        }
+    }
+
     suspend fun setAutoMetadataBackup(enabled: Boolean) {
         context.nexoDataStore.edit { it[Keys.AUTO_METADATA_BACKUP] = enabled }
     }
@@ -272,6 +368,10 @@ class SettingsStore(private val context: Context) {
         enabled: Boolean? = null,
         folderUri: String? = null,
         folderLabel: String? = null,
+        targetFolderId: String? = null,
+        clearTargetFolderId: Boolean = false,
+        organizeByMonth: Boolean? = null,
+        requireCharging: Boolean? = null,
         wifiOnly: Boolean? = null,
         deleteOriginal: Boolean? = null
     ) {
@@ -279,6 +379,13 @@ class SettingsStore(private val context: Context) {
             if (enabled != null) prefs[Keys.AUTO_PHOTO_BACKUP_ENABLED] = enabled
             if (folderUri != null) prefs[Keys.AUTO_PHOTO_BACKUP_FOLDER_URI] = folderUri
             if (folderLabel != null) prefs[Keys.AUTO_PHOTO_BACKUP_FOLDER_LABEL] = folderLabel
+            if (clearTargetFolderId) {
+                prefs.remove(Keys.AUTO_PHOTO_BACKUP_TARGET_FOLDER_ID)
+            } else if (targetFolderId != null) {
+                prefs[Keys.AUTO_PHOTO_BACKUP_TARGET_FOLDER_ID] = targetFolderId
+            }
+            if (organizeByMonth != null) prefs[Keys.AUTO_PHOTO_BACKUP_ORGANIZE_MONTH] = organizeByMonth
+            if (requireCharging != null) prefs[Keys.AUTO_PHOTO_BACKUP_REQUIRE_CHARGING] = requireCharging
             if (wifiOnly != null) prefs[Keys.AUTO_PHOTO_BACKUP_WIFI_ONLY] = wifiOnly
             if (deleteOriginal != null) prefs[Keys.AUTO_PHOTO_BACKUP_DELETE_ORIG] = deleteOriginal
         }

@@ -84,7 +84,10 @@ data class TransferTaskEntity(
     val errorMessage: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
-    val sha256: String? = null
+    val sha256: String? = null,
+    val isAutoBackup: Boolean = false,
+    val floodWaitUntilMs: Long = 0L,
+    val retryCount: Int = 0
 )
 
 @Entity(
@@ -114,5 +117,7 @@ data class AutoBackupRecordEntity(
     @PrimaryKey val docUri: String,
     val sha256: String,
     val telegramPeerId: Long,
-    val backedUpAt: Long
+    val backedUpAt: Long,
+    val fileSize: Long = 0L,
+    val lastModified: Long = 0L
 )

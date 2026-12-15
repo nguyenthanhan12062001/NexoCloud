@@ -8,7 +8,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -30,9 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,12 +77,14 @@ fun FilesScreen(
     onOpenFolder: (String?) -> Unit,
     onToggleVaultAccess: () -> Unit,
     onToggleFileSelect: (String) -> Unit,
+    onToggleSelectAll: (Set<String>) -> Unit = {},
     onClearSelection: () -> Unit,
     onOpenFilePreview: (String) -> Unit,
     onPrepareUploadUris: (List<Uri>) -> Unit,
     onClearPendingUploads: () -> Unit,
     onStartUpload: (String?, Boolean, Boolean) -> Unit,
     onCreateFolder: (String, String, Boolean) -> Unit,
+    onCreateFolderAndReturn: (String, String?, String, Boolean, (String) -> Unit) -> Unit = { n, _, c, v, _ -> onCreateFolder(n, c, v) },
     onRenameFolder: (String, String) -> Unit,
     onToggleFolderVault: (FolderEntity) -> Unit,
     onDeleteFolder: (String) -> Unit,
@@ -94,10 +95,12 @@ fun FilesScreen(
     onToggleFavorite: (FileEntity) -> Unit,
     onDownloadFile: (String) -> Unit,
     onRestoreFile: (String) -> Unit,
+    onRestoreSelectedFiles: () -> Unit = {},
     onEmptyTrash: () -> Unit,
     onDeleteFile: (String, DeleteChoice) -> Unit,
     onDeleteSelectedFiles: (DeleteChoice) -> Unit,
     onSyncNow: () -> Unit,
+    onFullRescan: () -> Unit = {},
     onEnsureThumbnail: (FileEntity) -> Unit = {},
     isConnected: Boolean = false,
     isRefreshingPeers: Boolean = false,
@@ -110,10 +113,12 @@ fun FilesScreen(
     onInviteActiveSharedPeer: () -> Unit = {},
     onPublishSharedFolders: () -> Unit = {}
 ) {
+    val haptic = LocalHapticFeedback.current
     var showPeerSheet by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showUploadPickerMenu by remember { mutableStateOf(false) }
+    var showHeaderOverflow by remember { mutableStateOf(false) }
     var renameTargetFile by remember { mutableStateOf<FileEntity?>(null) }
     var tagsTargetFile by remember { mutableStateOf<FileEntity?>(null) }
     var renameTargetFolder by remember { mutableStateOf<FolderEntity?>(null) }
@@ -121,6 +126,8 @@ fun FilesScreen(
     var showMoveSelectedDialog by remember { mutableStateOf(false) }
     var deleteTargetFile by remember { mutableStateOf<FileEntity?>(null) }
     var showDeleteSelectedDialog by remember { mutableStateOf(false) }
+    var confirmPermanentSingleFile by remember { mutableStateOf<FileEntity?>(null) }
+    var confirmPermanentBatch by remember { mutableStateOf(false) }
     var showEmptyTrashConfirm by remember { mutableStateOf(false) }
 
     val mediaPickerLauncher = rememberLauncherForActivityResult(
@@ -156,24 +163,38 @@ fun FilesScreen(
         }
     }
 
-    val columns = when (preferences.gridSizeSetting) {
-        GridSizeSetting.COMPACT -> 4
-        GridSizeSetting.LARGE -> 2
-        GridSizeSetting.AUTO -> 3
+    val visibleFileIds = remember(files) { files.map { it.clientFileId }.toSet() }
+    val allVisibleSelected = visibleFileIds.isNotEmpty() && filterState.selectedFileIds.containsAll(visibleFileIds)
+    val selectedTotalSize = remember(files, filterState.selectedFileIds) {
+        files.filter { it.clientFileId in filterState.selectedFileIds }.sumOf { it.fileSize }
+    }
+    val breadcrumbTrail = remember(allFolders, filterState.currentFolderId) {
+        buildBreadcrumbTrail(allFolders, filterState.currentFolderId)
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val baseCols = when (preferences.gridSizeSetting) {
+            GridSizeSetting.COMPACT -> 4
+            GridSizeSetting.LARGE -> 2
+            GridSizeSetting.AUTO -> if (maxWidth >= 600.dp) 4 else 3
+        }
+        val columns = if (maxWidth >= 840.dp && preferences.gridSizeSetting != GridSizeSetting.LARGE) {
+            baseCols + 1
+        } else {
+            baseCols
+        }
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
                 top = 12.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
-                bottom = 104.dp
+                bottom = 112.dp
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -184,14 +205,32 @@ fun FilesScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        IconButton(onClick = onClearSelection) {
+                        IconButton(
+                            onClick = onClearSelection,
+                            modifier = Modifier.testTag("files_clear_selection_button")
+                        ) {
                             Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.cancel))
                         }
                         Text(
-                            text = stringResource(R.string.selected_count, filterState.selectedFileIds.size),
+                            text = stringResource(
+                                R.string.selected_count_of_total,
+                                filterState.selectedFileIds.size,
+                                files.size
+                            ),
                             style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.weight(1f)
                         )
+                        TextButton(
+                            onClick = { onToggleSelectAll(visibleFileIds) },
+                            modifier = Modifier.testTag("files_select_all_button")
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (allVisibleSelected) R.string.deselect_all else R.string.select_all
+                                ),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -202,7 +241,7 @@ fun FilesScreen(
                             if (currentFolder != null) {
                                 IconButton(
                                     onClick = { onOpenFolder(currentFolder.parentFolderId) },
-                                    modifier = Modifier.size(44.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
@@ -247,6 +286,76 @@ fun FilesScreen(
                                         imageVector = Icons.Outlined.Sync,
                                         contentDescription = stringResource(R.string.sync_now)
                                     )
+                                }
+                            }
+                            Box {
+                                IconButton(
+                                    onClick = { showHeaderOverflow = true },
+                                    modifier = Modifier.testTag("files_overflow_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.MoreVert,
+                                        contentDescription = stringResource(R.string.preview_more)
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showHeaderOverflow,
+                                    onDismissRequest = { showHeaderOverflow = false }
+                                ) {
+                                    if (visibleFileIds.isNotEmpty()) {
+                                        DropdownMenuItem(
+                                            leadingIcon = { Icon(Icons.Outlined.SelectAll, contentDescription = null) },
+                                            text = { Text(stringResource(R.string.select_all)) },
+                                            onClick = {
+                                                showHeaderOverflow = false
+                                                onToggleSelectAll(visibleFileIds)
+                                            }
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
+                                        text = { Text(stringResource(R.string.files_full_rescan_action)) },
+                                        onClick = {
+                                            showHeaderOverflow = false
+                                            onFullRescan()
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (breadcrumbTrail.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                            ) {
+                                TextButton(
+                                    onClick = { onOpenFolder(null) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(stringResource(R.string.breadcrumb_root), style = MaterialTheme.typography.labelMedium)
+                                }
+                                breadcrumbTrail.forEachIndexed { idx, crumb ->
+                                    Icon(
+                                        imageVector = Icons.Outlined.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    val isCurrent = idx == breadcrumbTrail.lastIndex
+                                    TextButton(
+                                        onClick = { if (!isCurrent) onOpenFolder(crumb.folderId) },
+                                        enabled = !isCurrent,
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = crumb.folderName,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -534,14 +643,20 @@ fun FilesScreen(
                                 .fillMaxWidth()
                                 .padding(28.dp)
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_empty_library_1796825482098),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
+                            Box(
                                 modifier = Modifier
-                                    .size(144.dp)
+                                    .size(76.dp)
                                     .clip(RoundedCornerShape(22.dp))
-                            )
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isInTrash) Icons.Outlined.DeleteOutline else Icons.Outlined.CloudDone,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                            }
                             Spacer(modifier = Modifier.height(14.dp))
                             Text(
                                 text = stringResource(if (isInTrash) R.string.trash_empty_title else R.string.empty_library_title),
@@ -619,7 +734,10 @@ fun FilesScreen(
                                         if (isSelectionMode) onToggleFileSelect(file.clientFileId)
                                         else onOpenFilePreview(file.clientFileId)
                                     },
-                                    onLongClick = { onToggleFileSelect(file.clientFileId) },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onToggleFileSelect(file.clientFileId)
+                                    },
                                     onRename = { renameTargetFile = file },
                                     onEditTags = { tagsTargetFile = file },
                                     onMove = { moveTargetFile = file },
@@ -653,7 +771,10 @@ fun FilesScreen(
                                 if (isSelectionMode) onToggleFileSelect(file.clientFileId)
                                 else if (!isInTrash) onOpenFilePreview(file.clientFileId)
                             },
-                            onLongClick = { if (!isInTrash) onToggleFileSelect(file.clientFileId) },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onToggleFileSelect(file.clientFileId)
+                            },
                             onRename = { renameTargetFile = file },
                             onEditTags = { tagsTargetFile = file },
                             onMove = { moveTargetFile = file },
@@ -688,24 +809,61 @@ fun FilesScreen(
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
-                    TextButton(onClick = { showMoveSelectedDialog = true }) {
-                        Icon(Icons.Outlined.DriveFileMove, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.move))
-                    }
-                    VerticalDivider(
-                        modifier = Modifier.height(22.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant
+                    Text(
+                        text = stringResource(
+                            R.string.selected_summary_size,
+                            filterState.selectedFileIds.size,
+                            Formatters.formatBytes(selectedTotalSize)
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = MonoFontFamily,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("files_selection_summary")
                     )
-                    TextButton(onClick = { showDeleteSelectedDialog = true }) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = NexoColors.ErrorRed)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.delete), color = NexoColors.ErrorRed)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isInTrash) {
+                            TextButton(
+                                onClick = onRestoreSelectedFiles,
+                                modifier = Modifier.testTag("files_restore_selected_button")
+                            ) {
+                                Icon(Icons.Outlined.RestoreFromTrash, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.trash_restore))
+                            }
+                            VerticalDivider(
+                                modifier = Modifier.height(22.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                            TextButton(onClick = { showDeleteSelectedDialog = true }) {
+                                Icon(Icons.Outlined.DeleteForever, contentDescription = null, tint = NexoColors.ErrorRed)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.trash_delete_permanently), color = NexoColors.ErrorRed)
+                            }
+                        } else {
+                            TextButton(onClick = { showMoveSelectedDialog = true }) {
+                                Icon(Icons.Outlined.DriveFileMove, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.move))
+                            }
+                            VerticalDivider(
+                                modifier = Modifier.height(22.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                            TextButton(onClick = { showDeleteSelectedDialog = true }) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = NexoColors.ErrorRed)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.delete), color = NexoColors.ErrorRed)
+                            }
+                        }
                     }
                 }
             }
@@ -770,8 +928,12 @@ fun FilesScreen(
         UploadConfirmationSheet(
             items = pendingUploadItems,
             folders = allFolders,
-            initialFolderId = filterState.currentFolderId,
+            initialFolderId = filterState.currentFolderId ?: preferences.lastUploadFolderId,
+            vaultUnlocked = vaultUnlocked,
+            recentFolderIds = preferences.recentFolderIds,
+            preserveOriginalPhotoQuality = preferences.preserveOriginalPhotoQuality,
             maxUploadFileSizeBytes = preferences.maxUploadFileSizeBytes,
+            onCreateFolder = onCreateFolderAndReturn,
             onStartUpload = onStartUpload,
             onRepickViaSystemFiles = {
                 onClearPendingUploads()
@@ -844,6 +1006,9 @@ fun FilesScreen(
     moveTargetFile?.let { file ->
         MoveFolderDialog(
             folders = allFolders,
+            vaultUnlocked = vaultUnlocked,
+            recentFolderIds = preferences.recentFolderIds,
+            onCreateFolder = onCreateFolderAndReturn,
             onConfirm = { targetId ->
                 onMoveFile(file.clientFileId, targetId)
                 moveTargetFile = null
@@ -855,6 +1020,9 @@ fun FilesScreen(
     if (showMoveSelectedDialog) {
         MoveFolderDialog(
             folders = allFolders,
+            vaultUnlocked = vaultUnlocked,
+            recentFolderIds = preferences.recentFolderIds,
+            onCreateFolder = onCreateFolderAndReturn,
             onConfirm = { targetId ->
                 onMoveSelectedFiles(targetId)
                 showMoveSelectedDialog = false
@@ -868,9 +1036,24 @@ fun FilesScreen(
             targetName = file.fileName,
             isInsideTrash = file.isTrashed,
             onChoice = { choice ->
-                onDeleteFile(file.clientFileId, choice)
                 deleteTargetFile = null
+                if (choice == DeleteChoice.CLOUD_AND_DEVICE) {
+                    confirmPermanentSingleFile = file
+                } else {
+                    onDeleteFile(file.clientFileId, choice)
+                }
             }
+        )
+    }
+
+    confirmPermanentSingleFile?.let { file ->
+        ConfirmPermanentCloudDeleteDialog(
+            targetName = file.fileName,
+            onConfirm = {
+                onDeleteFile(file.clientFileId, DeleteChoice.CLOUD_AND_DEVICE)
+                confirmPermanentSingleFile = null
+            },
+            onDismiss = { confirmPermanentSingleFile = null }
         )
     }
 
@@ -879,9 +1062,24 @@ fun FilesScreen(
             targetName = stringResource(R.string.selected_count, filterState.selectedFileIds.size),
             isInsideTrash = isInTrash,
             onChoice = { choice ->
-                onDeleteSelectedFiles(choice)
                 showDeleteSelectedDialog = false
+                if (choice == DeleteChoice.CLOUD_AND_DEVICE) {
+                    confirmPermanentBatch = true
+                } else {
+                    onDeleteSelectedFiles(choice)
+                }
             }
+        )
+    }
+
+    if (confirmPermanentBatch) {
+        ConfirmPermanentCloudDeleteDialog(
+            targetName = stringResource(R.string.selected_count, filterState.selectedFileIds.size),
+            onConfirm = {
+                onDeleteSelectedFiles(DeleteChoice.CLOUD_AND_DEVICE)
+                confirmPermanentBatch = false
+            },
+            onDismiss = { confirmPermanentBatch = false }
         )
     }
 

@@ -57,8 +57,11 @@ class NexoCloudApp : Application() {
             context = this,
             gateway = telegramGateway,
             fileDao = database.fileDao(),
+            folderDao = database.folderDao(),
             transferDao = database.transferDao(),
-            activityDao = database.activityDao()
+            activityDao = database.activityDao(),
+            autoBackupRecordDao = database.autoBackupRecordDao(),
+            settingsStore = settingsStore
         )
         backupManager = MetadataBackupManager(
             context = this,
@@ -86,12 +89,16 @@ class NexoCloudApp : Application() {
         telegramGateway.initialize()
 
         appScope.launch {
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                AppUpdateChecker.cleanupStaleUpdateApks(this@NexoCloudApp)
+            }
             val prefs = settingsStore.preferences.first()
             applyAppLocale(prefs.languageCode)
             AutoBackupWorker.syncSchedule(
                 context = this@NexoCloudApp,
                 enabled = prefs.autoPhotoBackupEnabled,
-                wifiOnly = prefs.autoPhotoBackupWifiOnly
+                wifiOnly = prefs.autoPhotoBackupWifiOnly,
+                requireCharging = prefs.autoPhotoBackupRequireCharging
             )
             repository.purgeExpiredTrash(30)
         }

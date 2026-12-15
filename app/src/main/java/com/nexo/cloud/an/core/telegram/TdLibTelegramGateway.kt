@@ -57,6 +57,15 @@ class TdLibTelegramGateway(
     )
     override val deletedMessagesEvents: Flow<Pair<Long, List<Long>>> = _deletedMessagesEvents.asSharedFlow()
 
+    private val _newMessageEvents = MutableSharedFlow<TelegramRemoteMedia>(
+        extraBufferCapacity = 64,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    override val newMessageEvents: Flow<TelegramRemoteMedia> = _newMessageEvents.asSharedFlow()
+
+    private val _isPremiumUser = MutableStateFlow(false)
+    override val isPremiumUser: StateFlow<Boolean> = _isPremiumUser.asStateFlow()
+
     private var client: Client? = null
     private val pendingDownloadWaiters = ConcurrentHashMap<Int, CompletableDeferred<Result<String>>>()
     private val pendingSendWaiters = ConcurrentHashMap<Long, CompletableDeferred<Result<TelegramUploadedMessage>>>()
@@ -139,8 +148,18 @@ class TdLibTelegramGateway(
             is TdApi.UpdateMessageSendFailed -> {
                 val oldId = obj.oldMessageId
                 pendingSendFileIds.remove(oldId)
-                val reason = obj.error?.message ?: "Send failed (${obj.error?.code ?: -1})"
-                pendingSendWaiters.remove(oldId)?.complete(Result.failure(IllegalStateException(reason)))
+                val code = obj.error?.code ?: -1
+                val reason = obj.error?.message ?: "Send failed ($code)"
+                val floodSec = parseFloodWaitSeconds(code, obj.error?.message)
+                val ex = if (floodSec != null) {
+                    TelegramFloodWaitException(floodSec, reason)
+                } else {
+                    IllegalStateException(reason)
+                }
+                pendingSendWaiters.remove(oldId)?.complete(Result.failure(ex))
+            }
+            is TdApi.UpdateNewMessage -> {
+                extractRemoteMedia(obj.message)?.let { _newMessageEvents.tryEmit(it) }
             }
             is TdApi.UpdateDeleteMessages -> {
                 if (obj.isPermanent) {
@@ -186,14 +205,19 @@ class TdLibTelegramGateway(
                 if (me != null) {
                     val fullName = listOf(me.firstName, me.lastName).filter { it.isNotBlank() }.joinToString(" ")
                     val username = me.usernames?.activeUsernames?.firstOrNull()
+                    val isPremium = me.isPremium
+                    _isPremiumUser.value = isPremium
+                    settingsStore?.setTelegramPremium(isPremium)
                     _authState.value = TelegramAuthState.Connected(
                         userId = me.id,
                         displayName = fullName.ifBlank { "Telegram User" },
-                        username = username
+                        username = username,
+                        isPremium = isPremium
                     )
                     refreshPeers()
                 } else {
-                    _authState.value = TelegramAuthState.Connected(0L, "Telegram User", null)
+                    _isPremiumUser.value = false
+                    _authState.value = TelegramAuthState.Connected(0L, "Telegram User", null, false)
                 }
             }
             is TdApi.AuthorizationStateLoggingOut -> {
@@ -201,6 +225,7 @@ class TdLibTelegramGateway(
             }
             is TdApi.AuthorizationStateClosed -> {
                 client = null
+                _isPremiumUser.value = false
                 _availablePeers.value = emptyList()
                 _authState.value = TelegramAuthState.WaitPhoneNumber
                 initialize()
@@ -228,7 +253,14 @@ class TdLibTelegramGateway(
             c.send(function) { obj ->
                 if (!cont.isActive) return@send
                 if (obj is TdApi.Error) {
-                    cont.resume(Result.failure(IllegalStateException(obj.message ?: "TDLib error ${obj.code}")))
+                    val msg = obj.message ?: "TDLib error ${obj.code}"
+                    val floodSec = parseFloodWaitSeconds(obj.code, obj.message)
+                    val ex = if (floodSec != null) {
+                        TelegramFloodWaitException(floodSec, msg)
+                    } else {
+                        IllegalStateException(msg)
+                    }
+                    cont.resume(Result.failure(ex))
                 } else {
                     cont.resume(Result.success(obj))
                 }
@@ -630,6 +662,7 @@ class TdLibTelegramGateway(
         thumbWidth: Int?,
         thumbHeight: Int?,
         durationSec: Int?,
+        sendPhotosAsDocument: Boolean,
         onTdFileAssigned: (Int) -> Unit
     ): Result<TelegramUploadedMessage> {
         val inputFile = TdApi.InputFileLocal(localPath)
@@ -642,7 +675,7 @@ class TdLibTelegramGateway(
         }
         val formattedCaption = caption?.takeIf { it.isNotBlank() }?.let { TdApi.FormattedText(it, null) }
         val inputContent: TdApi.InputMessageContent = when {
-            mimeType?.startsWith("image/") == true -> TdApi.InputMessagePhoto().apply {
+            mimeType?.startsWith("image/") == true && !sendPhotosAsDocument -> TdApi.InputMessagePhoto().apply {
                 photo = TdApi.InputPhoto().apply { this.photo = inputFile }
                 this.caption = formattedCaption
             }
@@ -729,6 +762,18 @@ class TdLibTelegramGateway(
             found.mapNotNull { extractRemoteMedia(it) }
                 .firstOrNull { it.fileName.contains("nexocloud_metadata_backup", ignoreCase = true) }
         }
+    }
+
+    override suspend fun optimizeStorage(maxSizeBytes: Long): Result<Unit> {
+        val req = TdApi.OptimizeStorage().apply {
+            size = maxSizeBytes.coerceAtLeast(128L * 1024L * 1024L)
+            ttl = 7 * 86400
+            count = -1
+            immunityDelay = 86400
+            returnDeletedFileStatistics = false
+            chatLimit = 25
+        }
+        return sendRaw(req).map { }
     }
 
     private fun extractRemoteMedia(msg: TdApi.Message): TelegramRemoteMedia? {
@@ -899,6 +944,19 @@ class TdLibTelegramGateway(
             if (isChannel || !isActiveMember || !activeUsernames.isNullOrEmpty()) return false
             val hasTag = description?.contains(SHARED_CLOUD_TAG, ignoreCase = true) == true
             return hasTag || pinnedSharedPeerIds.contains(chatId)
+        }
+
+        private val FLOOD_WAIT_REGEX = Regex("(?:FLOOD_WAIT_|SLOWMODE_WAIT_|retry after )(\\d+)", RegexOption.IGNORE_CASE)
+
+        fun parseFloodWaitSeconds(code: Int, message: String?): Int? {
+            val match = message?.let { FLOOD_WAIT_REGEX.find(it) }
+            if (match != null) {
+                return match.groupValues[1].toIntOrNull()?.coerceAtLeast(1) ?: 30
+            }
+            if (code == 420 || code == 429 || message?.contains("TOO_MANY_REQUESTS", ignoreCase = true) == true) {
+                return 30
+            }
+            return null
         }
     }
 }

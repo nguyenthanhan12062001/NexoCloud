@@ -29,6 +29,18 @@ object Formatters {
         return "${formatBytes(bytesPerSec)}/s"
     }
 
+    fun formatEta(seconds: Long): String {
+        if (seconds <= 0L) return ""
+        val hours = seconds / 3600L
+        val mins = (seconds % 3600L) / 60L
+        val secs = seconds % 60L
+        return when {
+            hours > 0L -> String.format(Locale.US, "%dh %02dm", hours, mins)
+            mins > 0L -> String.format(Locale.US, "%dm %02ds", mins, secs)
+            else -> String.format(Locale.US, "%ds", secs)
+        }
+    }
+
     fun formatDuration(seconds: Int?): String {
         if (seconds == null || seconds <= 0) return ""
         val mins = seconds / 60

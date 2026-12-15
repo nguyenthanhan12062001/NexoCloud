@@ -104,11 +104,22 @@ class LibraryRepository(
         colorKey: String = "blue",
         isVault: Boolean = false
     ) {
+        createFolderAndReturnId(peerId, name, parentFolderId, colorKey, isVault)
+    }
+
+    suspend fun createFolderAndReturnId(
+        peerId: Long,
+        name: String,
+        parentFolderId: String?,
+        colorKey: String = "blue",
+        isVault: Boolean = false
+    ): String? {
         val trimmed = name.trim()
-        if (trimmed.isEmpty() || peerId == 0L) return
+        if (trimmed.isEmpty() || peerId == 0L) return null
+        val folderId = UUID.randomUUID().toString()
         folderDao.upsert(
             FolderEntity(
-                folderId = UUID.randomUUID().toString(),
+                folderId = folderId,
                 telegramPeerId = peerId,
                 folderName = trimmed,
                 parentFolderId = parentFolderId,
@@ -119,6 +130,7 @@ class LibraryRepository(
         )
         backupManager.scheduleAutoBackupIfEnabled()
         backupManager.scheduleSharedMetadataPublishIfSharedPeer(peerId)
+        return folderId
     }
 
     suspend fun renameFolder(folderId: String, newName: String) {
@@ -164,6 +176,24 @@ class LibraryRepository(
         existing?.let { backupManager.scheduleSharedMetadataPublishIfSharedPeer(it.telegramPeerId) }
     }
 
+    suspend fun moveFilesClientOnly(clientFileIds: List<String>, targetFolderId: String?): Map<String, String?> {
+        val previousFolders = HashMap<String, String?>(clientFileIds.size)
+        var peerId = 0L
+        for (id in clientFileIds) {
+            val existing = fileDao.getById(id)
+            if (existing != null) {
+                previousFolders[id] = existing.folderId
+                peerId = existing.telegramPeerId
+                fileDao.moveToFolder(id, targetFolderId)
+            }
+        }
+        if (previousFolders.isNotEmpty()) {
+            backupManager.scheduleAutoBackupIfEnabled()
+            if (peerId != 0L) backupManager.scheduleSharedMetadataPublishIfSharedPeer(peerId)
+        }
+        return previousFolders
+    }
+
     suspend fun toggleFavorite(clientFileId: String, current: Boolean) {
         fileDao.setFavorite(clientFileId, !current)
         backupManager.scheduleAutoBackupIfEnabled()
@@ -183,6 +213,30 @@ class LibraryRepository(
 
     suspend fun restoreFromTrash(clientFileId: String) {
         fileDao.restoreFromTrash(clientFileId)
+    }
+
+    suspend fun restoreFilesFromTrash(clientFileIds: List<String>) {
+        clientFileIds.forEach { fileDao.restoreFromTrash(it) }
+    }
+
+    suspend fun trashFiles(clientFileIds: List<String>): Int {
+        var count = 0
+        val now = System.currentTimeMillis()
+        for (id in clientFileIds) {
+            val file = fileDao.getById(id) ?: continue
+            fileDao.moveToTrash(id, now)
+            activityDao.insert(
+                ActivityEntity(
+                    activityId = UUID.randomUUID().toString(),
+                    telegramPeerId = file.telegramPeerId,
+                    title = "Moved to Trash: ${file.fileName}",
+                    type = "TRASH",
+                    timestamp = now
+                )
+            )
+            count++
+        }
+        return count
     }
 
     suspend fun purgeExpiredTrash(retentionDays: Int = 30) {
@@ -281,6 +335,7 @@ class LibraryRepository(
         if (tdThumbs.exists()) tdThumbs.deleteRecursively()
         fileDao.clearAllThumbnailPaths()
         fileDao.clearDisposableCacheFilePaths()
+        gateway.optimizeStorage(128L * 1024L * 1024L)
     }
 
     suspend fun logoutAndClearClientSession(): Result<Unit> {

@@ -6,6 +6,11 @@ import com.nexo.cloud.an.core.model.TelegramAuthState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
+class TelegramFloodWaitException(
+    val waitSeconds: Int,
+    message: String
+) : IllegalStateException(message)
+
 data class TelegramRemoteMedia(
     val telegramPeerId: Long,
     val telegramMessageId: Long,
@@ -52,6 +57,8 @@ interface TelegramGateway {
     val availablePeers: StateFlow<List<StoragePeer>>
     val fileProgressEvents: Flow<TelegramFileProgress>
     val deletedMessagesEvents: Flow<Pair<Long, List<Long>>>
+    val newMessageEvents: Flow<TelegramRemoteMedia>
+    val isPremiumUser: StateFlow<Boolean>
 
     fun initialize()
     suspend fun sendPhoneNumber(phone: String): Result<Unit>
@@ -86,10 +93,12 @@ interface TelegramGateway {
         thumbWidth: Int? = null,
         thumbHeight: Int? = null,
         durationSec: Int? = null,
+        sendPhotosAsDocument: Boolean = true,
         onTdFileAssigned: (Int) -> Unit = {}
     ): Result<TelegramUploadedMessage>
 
     suspend fun cancelTelegramUpload(tdFileId: Int, peerId: Long = 0L, tempMessageId: Long = 0L)
     suspend fun deleteMessageFromCloud(peerId: Long, messageId: Long): Result<Unit>
     suspend fun findLatestBackupDocument(savedMessagesPeerId: Long): Result<TelegramRemoteMedia?>
+    suspend fun optimizeStorage(maxSizeBytes: Long): Result<Unit>
 }

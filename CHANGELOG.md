@@ -4,6 +4,11 @@ Generated automatically from `version.json` and Git release history. Stable and 
 
 ## Stable Releases
 
+### v1.5.0 (code 8) — 2026-12-15
+- Channel: `stable` | Tag: `v1.5.0`
+- Reliability & Engine: Preserve original photo quality by default (`InputMessageDocument` toggle), record Auto-Backup success only after completed upload with cached SHA-256 skipping, paginate full history + realtime `UpdateNewMessage` sync, handle TDLib `FLOOD_WAIT_X` & Telegram Premium 4 GB uploads, Android 15/16 `TransferForegroundService.onTimeout`, `MediaStore.Downloads` export + `OptimizeStorage` cache pruning, and salted PBKDF2 PIN + encrypted metadata backup.
+- Features & UI: Select All / Deselect All on long press with total size pill & Trash multi-select, unified hierarchical Tree FolderPicker with recent folders & inline folder creation, Screen Capture Block (`FLAG_SECURE`), Settings & About dialog overhaul, adaptive grids, and transfer ETA + speed display.
+
 ### v1.4.0 (code 7) — 2026-12-10
 - Channel: `stable` | Tag: `v1.4.0`
 - Multi-User Shared Cloud: create/join private Telegram supergroups (`[NexoCloud:Shared]`) without polluting the picker with regular chats, share invite links, and auto-sync virtual folder structure via pinned `nexocloud_shared_meta.json`.

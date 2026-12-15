@@ -137,7 +137,7 @@
     <string name="about_author_label">Author</string>
     <string name="about_author_name">Nguyen Thanh An</string>
     <string name="about_app_action">About NexoCloud</string>
-    <string name="about_description">NexoCloud turns your personal Telegram account into a private, visual-first cloud library. Virtual folders, custom display names, favorites, and sync checkpoints are managed locally with Room while original media stays encrypted on Telegram MTProto.</string>
+    <string name="about_description">NexoCloud turns your Telegram account into a private, visual cloud library with Saved Messages, Private Channels, and Shared Cloud groups. Folders, Private Vault, Auto Photo Backup, and encrypted metadata sync run locally with Room while original media stays protected on Telegram MTProto.</string>
     <string name="replay_tutorial">Replay onboarding &amp; guide</string>
 
     <!-- Telegram Auth Dialog/Sheet -->
@@ -314,4 +314,67 @@
     <string name="shared_invite_share">Share</string>
     <string name="shared_invite_copied">Invite link copied</string>
     <string name="shared_cloud_sync_meta">Sync shared folders to group</string>
+
+    <!-- v1.5.0 Architecture, Security & UX Upgrades -->
+    <string name="undo_action">Undo</string>
+    <string name="undo_moved_files">Moved %1$d item(s)</string>
+    <string name="undo_trashed_files">Moved %1$d item(s) to Trash</string>
+    <string name="restored_selected_message">Restored %1$d item(s) from Trash</string>
+    <string name="flood_wait_paused">Telegram rate limit — auto-resuming in %1$ds</string>
+    <string name="transfer_folder_missing_fallback">Selected destination folder no longer exists — uploaded to Library root.</string>
+    <string name="breadcrumb_root">Root</string>
+    <string name="folder_search_hint">Search folders…</string>
+    <string name="recent_folders_label">Recent folders</string>
+    <string name="upload_more_items">+%1$d more item(s)</string>
+    <string name="upload_photo_quality_original">Sending photos at original lossless quality</string>
+    <string name="upload_photo_quality_compressed">Telegram photo compression enabled</string>
+    <string name="upload_item_duplicate_badge">Duplicate</string>
+    <string name="telegram_premium_badge">Telegram Premium • Up to 4 GB / file</string>
+    <string name="pin_lockout_seconds">Too many attempts. Try again in %1$ds</string>
+    <string name="pin_incorrect_error">Incorrect PIN. Please try again.</string>
+    <string name="about_copied_toast">Version info copied</string>
+    <string name="about_license_notice">Released for personal &amp; non-commercial use. Open source repository on GitHub.</string>
+    <string name="about_whats_new_title">What\u0027s new in v1.5.0</string>
+    <string name="about_whats_new_body">• PBKDF2 PIN hardening &amp; brute-force lockout\n• Optional AES-256 encrypted JSON backup\n• FloodWait live countdown &amp; transfer ETA\n• Folder tree picker, breadcrumbs &amp; Undo actions\n• Selective screenshot protection &amp; Premium 4 GB support</string>
+    <string name="about_oss_credits_title">Built with</string>
+    <string name="about_copy_version_info">Copy version info</string>
+    <string name="confirm_permanent_delete_title">Permanently delete from Cloud?</string>
+    <string name="confirm_permanent_delete_desc">This will permanently erase \"%1$s\" from Telegram Cloud and cannot be undone.</string>
+    <string name="backup_encrypt_dialog_title">Export Metadata Backup</string>
+    <string name="backup_encrypt_dialog_desc">Optionally enter a passphrase to encrypt this backup with AES-256-GCM before saving.</string>
+    <string name="backup_decrypt_dialog_title">Encrypted Backup Detected</string>
+    <string name="backup_decrypt_dialog_desc">Enter the passphrase used when exporting this metadata backup file.</string>
+    <string name="backup_passphrase_hint">Passphrase (optional for export)</string>
+    <string name="backup_passphrase_confirm_hint">Confirm passphrase</string>
+    <string name="backup_export_plain">Export JSON</string>
+    <string name="backup_export_encrypted">Export Encrypted</string>
+    <string name="backup_decrypt_import">Decrypt &amp; Import</string>
+    <string name="backup_exported_encrypted">Encrypted backup exported successfully</string>
+    <string name="vault_unlock_prompt_title">Unlock Private Vault</string>
+    <string name="vault_unlock_prompt_desc">Enter your App Lock PIN to access Vault folders.</string>
+    <string name="selected_count_of_total">%1$d / %2$d selected</string>
+    <string name="select_all">Select all</string>
+    <string name="deselect_all">Clear</string>
+    <string name="selected_summary_size">%1$d selected • %2$s</string>
+    <string name="files_full_rescan_action">Rescan full history</string>
+    <string name="secure_screen_title">Screen capture protection</string>
+    <string name="secure_screen_mode_label">Screenshot &amp; preview shield</string>
+    <string name="secure_screen_off">Off</string>
+    <string name="secure_screen_vault_preview">Vault &amp; Previews</string>
+    <string name="secure_screen_whole_app">Entire app</string>
+    <string name="auto_backup_cloud_folder">Cloud destination folder</string>
+    <string name="auto_backup_organize_month">Organize into YYYY-MM folders</string>
+    <string name="auto_backup_require_charging">Back up only while charging</string>
+    <string name="storage_preserve_photo_quality">Preserve original photo quality</string>
+    <string name="storage_tdlib_cache_limit">Telegram cache limit</string>
+    <string name="max_upload_telegram_premium_max">4.0 GB (Telegram Premium)</string>
+    <string name="section_updates">Updates</string>
+    <string name="about_and_author_title">About &amp; Author</string>
+    <string name="update_download_install">Download &amp; Install</string>
+    <string name="update_downloading_progress">Downloading update: %1$s</string>
+    <string name="update_ready_to_install">Update package ready</string>
+    <string name="update_install_now">Install update</string>
+    <string name="update_install_perm_needed">Please allow NexoCloud to install app updates, then return.</string>
+    <string name="update_cleanup_hint">The downloaded APK is deleted automatically after updating.</string>
+    <string name="update_download_failed">Failed to download update package.</string>
 </resources>

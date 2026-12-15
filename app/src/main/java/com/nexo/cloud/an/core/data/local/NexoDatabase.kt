@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SyncCheckpointEntity::class,
         AutoBackupRecordEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -53,6 +53,16 @@ abstract class NexoDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transfer_tasks ADD COLUMN isAutoBackup INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE transfer_tasks ADD COLUMN floodWaitUntilMs INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE transfer_tasks ADD COLUMN retryCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE auto_backup_records ADD COLUMN fileSize INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE auto_backup_records ADD COLUMN lastModified INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: NexoDatabase? = null
 
@@ -62,7 +72,7 @@ abstract class NexoDatabase : RoomDatabase() {
                     context.applicationContext,
                     NexoDatabase::class.java,
                     "nexocloud_library.db"
-                ).addMigrations(MIGRATION_1_2)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

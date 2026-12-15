@@ -57,6 +57,8 @@ fun FilePreviewScreen(
     files: List<FileEntity>,
     initialFileId: String,
     folders: List<FolderEntity>,
+    vaultUnlocked: Boolean = false,
+    recentFolderIds: List<String> = emptyList(),
     confirmBeforeDelete: Boolean,
     ensureLocalPreview: suspend (FileEntity) -> Result<String>,
     onBack: () -> Unit,
@@ -65,6 +67,7 @@ fun FilePreviewScreen(
     onRename: (String, String) -> Unit,
     onUpdateTags: (String, String) -> Unit,
     onMove: (String, String?) -> Unit,
+    onCreateFolder: ((String, String?, String, Boolean, (String) -> Unit) -> Unit)? = null,
     onDelete: (String, DeleteChoice) -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -83,6 +86,7 @@ fun FilePreviewScreen(
     var showRenameDialog by remember { mutableStateOf(false) }
     var showTagsDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showPermanentDeleteConfirm by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -303,6 +307,9 @@ fun FilePreviewScreen(
     if (showMoveDialog) {
         MoveFolderDialog(
             folders = folders,
+            vaultUnlocked = vaultUnlocked,
+            recentFolderIds = recentFolderIds,
+            onCreateFolder = onCreateFolder,
             onConfirm = { targetId ->
                 onMove(currentFile.clientFileId, targetId)
                 showMoveDialog = false
@@ -328,13 +335,28 @@ fun FilePreviewScreen(
             isInsideTrash = currentFile.isTrashed,
             onChoice = { choice ->
                 showDeleteDialog = false
-                if (choice != DeleteChoice.CANCEL) {
-                    onDelete(currentFile.clientFileId, choice)
-                    if (choice == DeleteChoice.CLOUD_AND_DEVICE || choice == DeleteChoice.MOVE_TO_TRASH) {
+                when (choice) {
+                    DeleteChoice.CANCEL -> Unit
+                    DeleteChoice.CLOUD_AND_DEVICE -> showPermanentDeleteConfirm = true
+                    DeleteChoice.MOVE_TO_TRASH -> {
+                        onDelete(currentFile.clientFileId, choice)
                         onBack()
                     }
+                    DeleteChoice.DEVICE_ONLY -> onDelete(currentFile.clientFileId, choice)
                 }
             }
+        )
+    }
+
+    if (showPermanentDeleteConfirm) {
+        ConfirmPermanentCloudDeleteDialog(
+            targetName = currentFile.fileName,
+            onConfirm = {
+                showPermanentDeleteConfirm = false
+                onDelete(currentFile.clientFileId, DeleteChoice.CLOUD_AND_DEVICE)
+                onBack()
+            },
+            onDismiss = { showPermanentDeleteConfirm = false }
         )
     }
 }

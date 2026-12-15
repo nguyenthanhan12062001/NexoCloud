@@ -114,8 +114,8 @@ class VersioningAndModelTest {
             ?: File("../version.json")
         val manifest = json.decodeFromString<RemoteVersionManifest>(versionJsonText.readText())
         assertEquals("stable", manifest.activeChannel)
-        assertEquals("1.4.0", manifest.stable?.versionName)
-        assertEquals(7, manifest.stable?.versionCode)
+        assertEquals("1.5.0", manifest.stable?.versionName)
+        assertEquals(8, manifest.stable?.versionCode)
         assertEquals("1.0.0-beta.1", manifest.beta?.versionName)
         assertEquals(1, manifest.beta?.versionCode)
 
