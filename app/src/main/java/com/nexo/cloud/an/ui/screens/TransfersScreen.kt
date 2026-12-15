@@ -69,12 +69,21 @@ fun TransfersScreen(
         }
     }
 
-    val activeList = transfers.filter {
-        it.status in listOf(TransferStatus.QUEUED, TransferStatus.RUNNING, TransferStatus.PAUSED)
+    val activeList = remember(transfers) {
+        sortActiveTransfers(
+            transfers.filter {
+                it.status in listOf(TransferStatus.QUEUED, TransferStatus.RUNNING, TransferStatus.PAUSED)
+            }
+        )
     }
-    val completedList = transfers.filter { it.status == TransferStatus.COMPLETED }
-    val failedList = transfers.filter {
-        it.status == TransferStatus.FAILED || it.status == TransferStatus.CANCELLED
+    val completedList = remember(transfers) {
+        transfers.filter { it.status == TransferStatus.COMPLETED }
+            .sortedByDescending { it.updatedAt }
+    }
+    val failedList = remember(transfers) {
+        transfers.filter {
+            it.status == TransferStatus.FAILED || it.status == TransferStatus.CANCELLED
+        }.sortedByDescending { it.updatedAt }
     }
 
     val hasRunningOrQueued = activeList.any {
@@ -547,4 +556,20 @@ private fun TransferTaskCard(
             }
         }
     }
+}
+
+internal fun sortActiveTransfers(tasks: List<TransferTaskEntity>): List<TransferTaskEntity> {
+    return tasks.sortedWith(
+        compareBy<TransferTaskEntity> { task ->
+            when {
+                task.status == TransferStatus.RUNNING && task.type == TransferType.UPLOAD -> 0
+                task.status == TransferStatus.RUNNING -> 1
+                task.status == TransferStatus.QUEUED && task.type == TransferType.UPLOAD -> 2
+                task.status == TransferStatus.QUEUED -> 3
+                else -> 4
+            }
+        }.thenBy { task ->
+            if (task.status == TransferStatus.PAUSED) -task.updatedAt else task.createdAt
+        }.thenBy { it.taskId }
+    )
 }

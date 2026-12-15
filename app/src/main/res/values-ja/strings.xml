@@ -261,8 +261,8 @@
     <string name="pin_incorrect_error">PINが正しくありません。</string>
     <string name="about_copied_toast">バージョン情報をコピーしました</string>
     <string name="about_license_notice">個人・非商用利用向けに公開されています。GitHub上のオープンソース。</string>
-    <string name="about_whats_new_title">v1.6.0の新機能</string>
-    <string name="about_whats_new_body">• アプリ内自動更新とインストール後のAPK自動削除\n• 写真・動画プレビュー再生の修正（再試行・外部アプリで開く対応）\n• 指定した仮想フォルダへの正確なアップロードルーティング\n• 自動バックアップの15件上限を撤廃しサブフォルダにも対応\n• アップロードおよび自動バックアップのファイル種別フィルター追加</string>
+    <string name="about_whats_new_title">v1.6.1の新機能</string>
+    <string name="about_whats_new_body">• 転送タブでアップロード中の処理が常に最上部に表示されます\n• 完了・失敗リストを最新の更新日時順に並べ替え\n• v1.6.0の全機能（自動更新・プレビュー修正・種別フィルター）も収録</string>
     <string name="about_oss_credits_title">使用技術</string>
     <string name="about_copy_version_info">バージョン情報をコピー</string>
     <string name="confirm_permanent_delete_title">クラウドから完全に削除しますか？</string>

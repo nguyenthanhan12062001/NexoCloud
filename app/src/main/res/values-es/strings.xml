@@ -261,8 +261,8 @@
     <string name="pin_incorrect_error">PIN incorrecto. Inténtalo de nuevo.</string>
     <string name="about_copied_toast">Información de versión copiada</string>
     <string name="about_license_notice">Publicado para uso personal y no comercial. Código abierto en GitHub.</string>
-    <string name="about_whats_new_title">Novedades de v1.6.0</string>
-    <string name="about_whats_new_body">• Actualizador integrado con limpieza automática del APK tras instalar\n• Reproductor de video y fotos corregido, con reintento y abrir fuera\n• Enrutamiento exacto a carpetas virtuales al subir archivos\n• Copia automática sin límite de 15 archivos y soporte de subcarpetas\n• Filtro por tipo de archivo o todos los tipos al subir y respaldar</string>
+    <string name="about_whats_new_title">Novedades de v1.6.1</string>
+    <string name="about_whats_new_body">• Las subidas y transferencias activas aparecen primero en Transferencias\n• Listas de completadas y fallidas ordenadas por actividad reciente\n• Incluye mejoras v1.6.0: auto-actualización, vista previa y filtros</string>
     <string name="about_oss_credits_title">Tecnologías</string>
     <string name="about_copy_version_info">Copiar versión</string>
     <string name="confirm_permanent_delete_title">¿Eliminar permanentemente de la nube?</string>

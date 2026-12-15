@@ -261,8 +261,8 @@
     <string name="pin_incorrect_error">PIN salah. Silakan coba lagi.</string>
     <string name="about_copied_toast">Info versi disalin</string>
     <string name="about_license_notice">Dirilis untuk penggunaan pribadi &amp; non-komersial. Sumber terbuka di GitHub.</string>
-    <string name="about_whats_new_title">Yang baru di v1.6.0</string>
-    <string name="about_whats_new_body">• Pembaruan otomatis di aplikasi dengan hapus APK otomatis\n• Perbaikan pemutar video &amp; foto, coba lagi, dan buka eksternal\n• Pengunggahan tepat masuk ke folder virtual tujuan\n• Pencadangan otomatis tanpa batas 15 file termasuk subfolder\n• Filter kategori atau semua jenis file saat unggah &amp; cadangkan</string>
+    <string name="about_whats_new_title">Yang baru di v1.6.1</string>
+    <string name="about_whats_new_body">• Proses unggahan yang sedang berjalan tampil paling atas di tab Transfer\n• Daftar Selesai &amp; Gagal diurutkan berdasarkan aktivitas terbaru\n• Plus pembaruan v1.6.0: auto-update, perbaikan pratinjau &amp; filter jenis file</string>
     <string name="about_oss_credits_title">Dibangun dengan</string>
     <string name="about_copy_version_info">Salin info versi</string>
     <string name="confirm_permanent_delete_title">Hapus permanen dari Cloud?</string>

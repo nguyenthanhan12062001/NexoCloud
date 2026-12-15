@@ -322,8 +322,8 @@
     <string name="pin_incorrect_error">Mã PIN không đúng. Vui lòng thử lại.</string>
     <string name="about_copied_toast">Đã sao chép thông tin phiên bản</string>
     <string name="about_license_notice">Phát hành cho mục đích cá nhân &amp; phi thương mại. Mã nguồn mở trên GitHub.</string>
-    <string name="about_whats_new_title">Có gì mới ở v1.6.0</string>
-    <string name="about_whats_new_body">• Tự động cập nhật trong app &amp; tự xóa APK sau khi cài xong\n• Sửa lỗi xem video/ảnh, thêm nút Thử lại &amp; Mở bằng app khác\n• Tải tệp chuẩn xác vào thư mục ảo đã chọn, không lọt ra gốc\n• Gỡ giới hạn 15 tệp khi Tự động sao lưu &amp; quét cả thư mục con\n• Lọc theo phân loại hoặc tất cả loại tệp khi tải lên &amp; sao lưu</string>
+    <string name="about_whats_new_title">Có gì mới ở v1.6.1</string>
+    <string name="about_whats_new_body">• Tiến trình đang tải lên luôn được xếp đầu tiên trong tab Truyền tải\n• Danh sách Hoàn tất &amp; Thất bại sắp xếp theo thời gian mới nhất\n• Kèm toàn bộ nâng cấp v1.6.0: tự cập nhật, sửa xem video/ảnh &amp; lọc loại tệp</string>
     <string name="about_oss_credits_title">Công nghệ sử dụng</string>
     <string name="about_copy_version_info">Sao chép thông tin phiên bản</string>
     <string name="confirm_permanent_delete_title">Xóa vĩnh viễn khỏi Cloud?</string>

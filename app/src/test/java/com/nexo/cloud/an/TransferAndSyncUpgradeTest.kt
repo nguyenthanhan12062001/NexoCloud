@@ -1,15 +1,19 @@
 package com.nexo.cloud.an
 
 import com.nexo.cloud.an.core.backup.AutoBackupWorker
+import com.nexo.cloud.an.core.data.local.TransferTaskEntity
 import com.nexo.cloud.an.core.data.preferences.AppPreferences
 import com.nexo.cloud.an.core.model.BackupEnvelopeV2
 import com.nexo.cloud.an.core.model.MediaCategory
 import com.nexo.cloud.an.core.model.SecureScreenMode
+import com.nexo.cloud.an.core.model.TransferStatus
+import com.nexo.cloud.an.core.model.TransferType
 import com.nexo.cloud.an.core.security.PinSecurityHelper
 import com.nexo.cloud.an.core.telegram.TdLibTelegramGateway
 import com.nexo.cloud.an.core.update.AppUpdateChecker
 import com.nexo.cloud.an.core.update.UpdateDownloadState
 import com.nexo.cloud.an.core.util.HashUtils
+import com.nexo.cloud.an.ui.screens.sortActiveTransfers
 import com.nexo.cloud.an.ui.util.Formatters
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -197,5 +201,52 @@ class TransferAndSyncUpgradeTest {
         assertTrue(AutoBackupWorker.matchesBackupCategories("archive.zip", null, true, setOf(MediaCategory.PHOTO)))
         assertTrue(AutoBackupWorker.matchesBackupCategories("app.apk", null, true, setOf(MediaCategory.PHOTO)))
         assertTrue(AutoBackupWorker.matchesBackupCategories("track.opus", null, true, setOf(MediaCategory.PHOTO)))
+    }
+
+    @Test
+    fun transfersTabSorting_placesRunningUploadsFirstBeforeQueuedAndPaused() {
+        fun fakeTask(
+            id: String,
+            type: TransferType,
+            status: TransferStatus,
+            createdAt: Long,
+            updatedAt: Long = createdAt
+        ) = TransferTaskEntity(
+            taskId = id,
+            type = type,
+            clientFileId = null,
+            telegramPeerId = 1L,
+            fileName = "$id.bin",
+            mimeType = "application/octet-stream",
+            status = status,
+            createdAt = createdAt,
+            updatedAt = updatedAt
+        )
+
+        val unsorted = listOf(
+            fakeTask("queued-up-2", TransferType.UPLOAD, TransferStatus.QUEUED, createdAt = 400L),
+            fakeTask("paused-old", TransferType.UPLOAD, TransferStatus.PAUSED, createdAt = 50L, updatedAt = 100L),
+            fakeTask("queued-down-1", TransferType.DOWNLOAD, TransferStatus.QUEUED, createdAt = 200L),
+            fakeTask("running-down", TransferType.DOWNLOAD, TransferStatus.RUNNING, createdAt = 150L),
+            fakeTask("queued-up-1", TransferType.UPLOAD, TransferStatus.QUEUED, createdAt = 300L),
+            fakeTask("running-up-2", TransferType.UPLOAD, TransferStatus.RUNNING, createdAt = 250L),
+            fakeTask("running-up-1", TransferType.UPLOAD, TransferStatus.RUNNING, createdAt = 100L),
+            fakeTask("paused-new", TransferType.UPLOAD, TransferStatus.PAUSED, createdAt = 80L, updatedAt = 500L)
+        )
+
+        val sortedIds = sortActiveTransfers(unsorted).map { it.taskId }
+        assertEquals(
+            listOf(
+                "running-up-1",
+                "running-up-2",
+                "running-down",
+                "queued-up-1",
+                "queued-up-2",
+                "queued-down-1",
+                "paused-new",
+                "paused-old"
+            ),
+            sortedIds
+        )
     }
 }

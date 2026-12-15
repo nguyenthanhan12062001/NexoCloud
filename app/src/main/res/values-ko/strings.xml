@@ -261,8 +261,8 @@
     <string name="pin_incorrect_error">잘못된 PIN입니다.</string>
     <string name="about_copied_toast">버전 정보가 복사되었습니다</string>
     <string name="about_license_notice">개인 및 비상업적 용도로 배포됩니다. GitHub 오픈 소스.</string>
-    <string name="about_whats_new_title">v1.6.0 새로운 기능</string>
-    <string name="about_whats_new_body">• 인앱 자동 업데이트 및 설치 후 APK 자동 정리\n• 사진·동영상 미리보기 재생 수정 및 재시도/외부 앱 열기 지원\n• 선택한 가상 폴더로 정확한 업로드 경로 지정\n• 자동 백업 15개 제한 해제 및 하위 폴더 일괄 백업\n• 업로드 및 자동 백업 파일 유형 필터(전체/분류 선택)</string>
+    <string name="about_whats_new_title">v1.6.1 새로운 기능</string>
+    <string name="about_whats_new_body">• 전송 탭에서 현재 업로드 중인 작업이 항상 맨 위에 표시됩니다\n• 완료 및 실패 목록을 최근 활동 순으로 정렬\n• v1.6.0의 자동 업데이트, 미리보기 수정 및 파일 유형 필터 포함</string>
     <string name="about_oss_credits_title">사용 기술</string>
     <string name="about_copy_version_info">버전 정보 복사</string>
     <string name="confirm_permanent_delete_title">클라우드에서 영구 삭제할까요?</string>

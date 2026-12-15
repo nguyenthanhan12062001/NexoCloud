@@ -334,8 +334,8 @@
     <string name="pin_incorrect_error">Incorrect PIN. Please try again.</string>
     <string name="about_copied_toast">Version info copied</string>
     <string name="about_license_notice">Released for personal &amp; non-commercial use. Open source repository on GitHub.</string>
-    <string name="about_whats_new_title">What\u0027s new in v1.6.0</string>
-    <string name="about_whats_new_body">• In-app auto-updater with automatic downloaded APK cleanup\n• Fixed photo &amp; video preview player, retry &amp; external open fallback\n• Accurate virtual folder upload routing with no root leaks\n• Unlimited Auto Backup queue across subfolders (no 15-file cap)\n• Category &amp; all-types filters for manual uploads and Auto Backup</string>
+    <string name="about_whats_new_title">What\u0027s new in v1.6.1</string>
+    <string name="about_whats_new_body">• Currently uploading &amp; active transfers now appear first in Transfers\n• Completed &amp; failed transfer lists ordered by most recent activity\n• Plus all v1.6.0 updates: auto-updater, preview fixes &amp; category filters</string>
     <string name="about_oss_credits_title">Built with</string>
     <string name="about_copy_version_info">Copy version info</string>
     <string name="confirm_permanent_delete_title">Permanently delete from Cloud?</string>

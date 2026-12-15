@@ -261,8 +261,8 @@
     <string name="pin_incorrect_error">Code PIN incorrect. Veuillez réessayer.</string>
     <string name="about_copied_toast">Version copiée</string>
     <string name="about_license_notice">Usage personnel et non commercial uniquement. Code source sur GitHub.</string>
-    <string name="about_whats_new_title">Nouveautés v1.6.0</string>
-    <string name="about_whats_new_body">• Mise à jour intégrée avec suppression auto de l\u0027APK installé\n• Lecteur photo &amp; vidéo corrigé avec réessai et ouverture externe\n• Envoi fiable vers le dossier virtuel choisi sans fuite à la racine\n• Sauvegarde auto sans limite de 15 fichiers et sous-dossiers inclus\n• Filtre par catégorie ou tous types pour envois et sauvegarde auto</string>
+    <string name="about_whats_new_title">Nouveautés v1.6.1</string>
+    <string name="about_whats_new_body">• Les envois et transferts actifs apparaissent en premier dans Transferts\n• Listes Terminés et Échecs triées par activité la plus récente\n• Inclut les ajouts v1.6.0 : mise à jour auto, lecteur corrigé et filtres</string>
     <string name="about_oss_credits_title">Technologies</string>
     <string name="about_copy_version_info">Copier les infos de version</string>
     <string name="confirm_permanent_delete_title">Supprimer définitivement du Cloud ?</string>

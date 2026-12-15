@@ -261,8 +261,8 @@
     <string name="pin_incorrect_error">PIN 码错误，请重试。</string>
     <string name="about_copied_toast">已复制版本信息</string>
     <string name="about_license_notice">仅供个人与非商业用途使用。开源代码托管于 GitHub。</string>
-    <string name="about_whats_new_title">v1.6.0 更新内容</string>
-    <string name="about_whats_new_body">• 应用内自动更新及安装后自动清理 APK\n• 修复照片与视频预览播放，支持重试与外部应用打开\n• 精准路由上传至所选虚拟文件夹，不漏到根目录\n• 解除自动备份 15 个文件限制并支持子文件夹递归备份\n• 上传与自动备份支持按分类或全部类型筛选文件</string>
+    <string name="about_whats_new_title">v1.6.1 更新内容</string>
+    <string name="about_whats_new_body">• 传输标签页中正在上传的任务将始终排在最前面\n• 已完成与失败列表按最新动态时间排序\n• 包含 v1.6.0 全部更新：应用内自动更新、预览修复与文件分类筛选</string>
     <string name="about_oss_credits_title">开源组件</string>
     <string name="about_copy_version_info">复制版本信息</string>
     <string name="confirm_permanent_delete_title">确认从云端永久删除？</string>

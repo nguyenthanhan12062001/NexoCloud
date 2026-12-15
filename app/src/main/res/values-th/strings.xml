@@ -261,8 +261,8 @@
     <string name="pin_incorrect_error">รหัส PIN ไม่ถูกต้อง</string>
     <string name="about_copied_toast">คัดลอกข้อมูลเวอร์ชันแล้ว</string>
     <string name="about_license_notice">เผยแพร่เพื่อการใช้งานส่วนตัวและไม่แสวงหาผลกำไร โอเพนซอร์สบน GitHub</string>
-    <string name="about_whats_new_title">มีอะไรใหม่ใน v1.6.0</string>
-    <string name="about_whats_new_body">• อัปเดตในแอปอัตโนมัติพร้อมลบไฟล์ APK หลังติดตั้งเสร็จ\n• แก้ไขการเล่นวิดีโอและดูรูปภาพ พร้อมปุ่มลองใหม่และเปิดด้วยแอปอื่น\n• อัปโหลดเข้าโฟลเดอร์เสมือนที่เลือกได้อย่างแม่นยำ\n• ยกเลิกข้อจำกัด 15 ไฟล์ในการสำรองอัตโนมัติและสแกนโฟลเดอร์ย่อย\n• ตัวกรองประเภทไฟล์หรือเลือกทั้งหมดทั้งอัปโหลดและสำรองอัตโนมัติ</string>
+    <string name="about_whats_new_title">มีอะไรใหม่ใน v1.6.1</string>
+    <string name="about_whats_new_body">• รายการที่กำลังอัปโหลดจะแสดงอยู่ด้านบนสุดของแท็บการโอนย้าย\n• เรียงลำดับรายการเสร็จสิ้นและล้มเหลวตามเวลาล่าสุด\n• รวมอัปเดต v1.6.0 ทั้งหมด: อัปเดตอัตโนมัติ แก้ไขเล่นวิดีโอ/รูป และตัวกรองประเภทไฟล์</string>
     <string name="about_oss_credits_title">พัฒนาด้วย</string>
     <string name="about_copy_version_info">คัดลอกข้อมูลเวอร์ชัน</string>
     <string name="confirm_permanent_delete_title">ลบถาวรจาก Cloud หรือไม่?</string>

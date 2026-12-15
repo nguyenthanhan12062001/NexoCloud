@@ -2,12 +2,12 @@
   "activeChannel": "stable",
   "minimumSupportedVersionCode": 1,
   "stable": {
-    "versionName": "1.6.0",
-    "versionCode": 9,
+    "versionName": "1.6.1",
+    "versionCode": 10,
     "releaseDate": "2026-12-15",
-    "tag": "v1.6.0",
+    "tag": "v1.6.1",
     "commitSha": "",
-    "releaseNotes": "In-app GitHub Releases auto-updater with automatic APK cleanup after install, reliable photo & video preview with TextureView + retry/external fallback, fixed virtual folder upload routing without root leaks, unlimited Auto Backup queue (removed 15-file cap) with nested subfolder traversal, and file category / all-types filters for uploads and auto-backup."
+    "releaseNotes": "Prioritized currently uploading and active transfers at the top of the Transfers tab ahead of queued and paused items, and ordered completed and failed lists by most recent activity."
   },
   "beta": {
     "versionName": "1.0.0-beta.1",
@@ -18,6 +18,15 @@
     "releaseNotes": "Initial beta candidate for NexoCloud."
   },
   "history": [
+    {
+      "channel": "stable",
+      "versionName": "1.6.1",
+      "versionCode": 10,
+      "releaseDate": "2026-12-15",
+      "tag": "v1.6.1",
+      "commitSha": "",
+      "notes": "Prioritized currently uploading and active transfers at the top of the Transfers tab ahead of queued and paused items, and ordered completed and failed lists by most recent activity."
+    },
     {
       "channel": "stable",
       "versionName": "1.6.0",

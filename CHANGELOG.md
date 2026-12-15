@@ -4,6 +4,10 @@ Generated automatically from `version.json` and Git release history. Stable and 
 
 ## Stable Releases
 
+### v1.6.1 (code 10) — 2026-12-15
+- Channel: `stable` | Tag: `v1.6.1`
+- Prioritized currently uploading and active transfers at the top of the Transfers tab ahead of queued and paused items, and ordered completed and failed lists by most recent activity.
+
 ### v1.6.0 (code 9) — 2026-12-15
 - Channel: `stable` | Tag: `v1.6.0`
 - In-app GitHub Releases auto-updater with automatic APK cleanup after install, reliable photo & video preview with TextureView + retry/external open fallback, fixed virtual folder upload routing without root leaks, unlimited Auto Backup queue (removed 15-file cap) with nested subfolder traversal, and file category / all-types filters for uploads and auto-backup.
