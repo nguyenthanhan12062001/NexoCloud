@@ -261,8 +261,8 @@
     <string name="pin_incorrect_error">PIN 码错误，请重试。</string>
     <string name="about_copied_toast">已复制版本信息</string>
     <string name="about_license_notice">仅供个人与非商业用途使用。开源代码托管于 GitHub。</string>
-    <string name="about_whats_new_title">v1.5.0 更新内容</string>
-    <string name="about_whats_new_body">• PBKDF2 PIN 加固与防暴力破解锁定\n• 可选 AES-256-GCM 加密 JSON 备份\n• FloodWait 倒计时与传输剩余时间 ETA\n• 树形文件夹选择器、面包屑与快捷撤销\n• 隐私防截屏保护与 Premium 4 GB 支持</string>
+    <string name="about_whats_new_title">v1.6.0 更新内容</string>
+    <string name="about_whats_new_body">• 应用内自动更新及安装后自动清理 APK\n• 修复照片与视频预览播放，支持重试与外部应用打开\n• 精准路由上传至所选虚拟文件夹，不漏到根目录\n• 解除自动备份 15 个文件限制并支持子文件夹递归备份\n• 上传与自动备份支持按分类或全部类型筛选文件</string>
     <string name="about_oss_credits_title">开源组件</string>
     <string name="about_copy_version_info">复制版本信息</string>
     <string name="confirm_permanent_delete_title">确认从云端永久删除？</string>
@@ -304,4 +304,17 @@
     <string name="update_install_perm_needed">请允许 NexoCloud 安装应用更新后返回。</string>
     <string name="update_cleanup_hint">下载的 APK 将在更新完成后自动删除。</string>
     <string name="update_download_failed">无法下载更新安装包。</string>
+
+    <string name="cat_other">其他</string>
+    <string name="preview_open_external">使用其他应用打开</string>
+    <string name="preview_load_failed">无法预览此文件 (%1$s)</string>
+    <string name="preview_retry">重试</string>
+    <string name="upload_pick_all_files">全部文件类型</string>
+    <string name="upload_pick_photos">仅照片</string>
+    <string name="upload_pick_videos">仅视频</string>
+    <string name="upload_pick_docs_audio">文档与音频</string>
+    <string name="upload_filter_types_label">筛选要上传的文件类型</string>
+    <string name="auto_backup_file_types">自动备份的文件类型</string>
+    <string name="auto_backup_types_all">全部文件类型</string>
+    <string name="auto_backup_types_dialog_desc">选择在自动备份时包含全部文件类型，或按分类自定义勾选。</string>
 </resources>

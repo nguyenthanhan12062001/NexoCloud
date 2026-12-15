@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -25,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.nexo.cloud.an.R
 import com.nexo.cloud.an.core.data.local.FolderEntity
+import com.nexo.cloud.an.core.model.MediaCategory
 import com.nexo.cloud.an.core.transfer.TransferManager
 import com.nexo.cloud.an.ui.theme.MonoFontFamily
 import com.nexo.cloud.an.ui.theme.NexoColors
@@ -205,30 +208,31 @@ fun TreeFolderPicker(
             }
         }
 
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = maxListHeightDp.dp)
+                .verticalScroll(rememberScrollState())
         ) {
-            item(key = "__root__") {
-                FolderTreePickRow(
-                    label = stringResource(R.string.upload_root_folder),
-                    depth = 0,
-                    color = MaterialTheme.colorScheme.primary,
-                    isVault = false,
-                    selected = selectedFolderId == null,
-                    onClick = { onSelectFolder(null) }
-                )
-            }
-            items(filteredNodes, key = { it.folder.folderId }) { node ->
-                FolderTreePickRow(
-                    label = if (searchQuery.isBlank()) node.folder.folderName else node.breadcrumbPath,
-                    depth = if (searchQuery.isBlank()) node.depth + 1 else 0,
-                    color = folderColorForKey(node.folder.colorKey),
-                    isVault = node.folder.isVault,
-                    selected = selectedFolderId == node.folder.folderId,
-                    onClick = { onSelectFolder(node.folder.folderId) }
-                )
+            FolderTreePickRow(
+                label = stringResource(R.string.upload_root_folder),
+                depth = 0,
+                color = MaterialTheme.colorScheme.primary,
+                isVault = false,
+                selected = selectedFolderId == null,
+                onClick = { onSelectFolder(null) }
+            )
+            filteredNodes.forEach { node ->
+                key(node.folder.folderId) {
+                    FolderTreePickRow(
+                        label = if (searchQuery.isBlank()) node.folder.folderName else node.breadcrumbPath,
+                        depth = if (searchQuery.isBlank()) node.depth + 1 else 0,
+                        color = folderColorForKey(node.folder.colorKey),
+                        isVault = node.folder.isVault,
+                        selected = selectedFolderId == node.folder.folderId,
+                        onClick = { onSelectFolder(node.folder.folderId) }
+                    )
+                }
             }
         }
     }
@@ -378,7 +382,7 @@ fun MoveFolderDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun UploadConfirmationSheet(
     items: List<PendingUploadItem>,
@@ -389,20 +393,34 @@ fun UploadConfirmationSheet(
     preserveOriginalPhotoQuality: Boolean = true,
     maxUploadFileSizeBytes: Long,
     onCreateFolder: ((name: String, parentFolderId: String?, colorKey: String, isVault: Boolean, onCreated: (String) -> Unit) -> Unit)? = null,
-    onStartUpload: (targetFolderId: String?, deleteOriginalAfterUpload: Boolean, skipDuplicates: Boolean) -> Unit,
+    onStartUpload: (
+        targetFolderId: String?,
+        deleteOriginalAfterUpload: Boolean,
+        skipDuplicates: Boolean,
+        selectedCategories: Set<MediaCategory>?
+    ) -> Unit,
     onRepickViaSystemFiles: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     var selectedFolderId by remember(initialFolderId) { mutableStateOf(initialFolderId) }
     var deleteOriginal by remember { mutableStateOf(false) }
-    val duplicateCount = items.count { it.isDuplicate }
-    val oversizedCount = items.count { it.exceedsSizeLimit }
-    val hasReadOnlyPhotoPickerItems = remember(items) {
-        items.any { TransferManager.isReadOnlyPhotoPickerUri(it.uri) }
+
+    val presentCategories = remember(items) {
+        MediaCategory.entries.filter { cat -> items.any { it.category == cat } }
     }
-    val validCount = items.size - oversizedCount
+    var selectedCategories by remember(items) { mutableStateOf<Set<MediaCategory>>(emptySet()) }
+    val filteredItems = remember(items, selectedCategories) {
+        if (selectedCategories.isEmpty()) items else items.filter { it.category in selectedCategories }
+    }
+
+    val duplicateCount = filteredItems.count { it.isDuplicate }
+    val oversizedCount = filteredItems.count { it.exceedsSizeLimit }
+    val hasReadOnlyPhotoPickerItems = remember(filteredItems) {
+        filteredItems.any { TransferManager.isReadOnlyPhotoPickerUri(it.uri) }
+    }
+    val validCount = filteredItems.size - oversizedCount
     var skipDuplicates by remember(duplicateCount) { mutableStateOf(duplicateCount > 0) }
-    val totalSize = items.filter { !it.exceedsSizeLimit }.sumOf { it.sizeBytes }
+    val totalSize = filteredItems.filter { !it.exceedsSizeLimit }.sumOf { it.sizeBytes }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -425,8 +443,49 @@ fun UploadConfirmationSheet(
                 )
             }
 
+            if (presentCategories.size > 1) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.upload_filter_types_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = selectedCategories.isEmpty(),
+                                onClick = { selectedCategories = emptySet() },
+                                label = { Text("${stringResource(R.string.cat_all)} (${items.size})") },
+                                shape = CircleShape,
+                                modifier = Modifier.testTag("upload_filter_cat_all")
+                            )
+                            presentCategories.forEach { cat ->
+                                val count = items.count { it.category == cat }
+                                val isSelected = cat in selectedCategories
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        selectedCategories = if (isSelected) {
+                                            selectedCategories - cat
+                                        } else {
+                                            selectedCategories + cat
+                                        }
+                                    },
+                                    label = { Text("${uploadCategoryLabel(cat)} ($count)") },
+                                    shape = CircleShape,
+                                    modifier = Modifier.testTag("upload_filter_cat_${cat.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Compact preview list of selected files
-            if (items.isNotEmpty()) {
+            if (filteredItems.isNotEmpty()) {
                 item {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -437,12 +496,12 @@ fun UploadConfirmationSheet(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.padding(10.dp)
                         ) {
-                            items.take(4).forEach { uploadItem ->
+                            filteredItems.take(4).forEach { uploadItem ->
                                 UploadItemPreviewRow(uploadItem)
                             }
-                            if (items.size > 4) {
+                            if (filteredItems.size > 4) {
                                 Text(
-                                    text = stringResource(R.string.upload_more_items, items.size - 4),
+                                    text = stringResource(R.string.upload_more_items, filteredItems.size - 4),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(start = 4.dp)
@@ -610,7 +669,14 @@ fun UploadConfirmationSheet(
 
             item {
                 Button(
-                    onClick = { onStartUpload(selectedFolderId, deleteOriginal, skipDuplicates) },
+                    onClick = {
+                        onStartUpload(
+                            selectedFolderId,
+                            deleteOriginal,
+                            skipDuplicates,
+                            selectedCategories.takeIf { it.isNotEmpty() }
+                        )
+                    },
                     enabled = validCount > 0,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -623,6 +689,16 @@ fun UploadConfirmationSheet(
             }
         }
     }
+}
+
+@Composable
+private fun uploadCategoryLabel(category: MediaCategory): String = when (category) {
+    MediaCategory.PHOTO -> stringResource(R.string.cat_photos)
+    MediaCategory.VIDEO -> stringResource(R.string.cat_videos)
+    MediaCategory.DOCUMENT -> stringResource(R.string.cat_documents)
+    MediaCategory.AUDIO -> stringResource(R.string.cat_audio)
+    MediaCategory.ARCHIVE -> stringResource(R.string.cat_archives)
+    MediaCategory.OTHER -> stringResource(R.string.cat_other)
 }
 
 @Composable

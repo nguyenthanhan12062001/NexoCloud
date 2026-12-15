@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.nexo.cloud.an.BuildConfig
 import com.nexo.cloud.an.core.model.GridSizeSetting
+import com.nexo.cloud.an.core.model.MediaCategory
 import com.nexo.cloud.an.core.model.PeerType
 import com.nexo.cloud.an.core.model.SecureScreenMode
 import com.nexo.cloud.an.core.model.StoragePeer
@@ -59,6 +60,8 @@ data class AppPreferences(
     val autoPhotoBackupRequireCharging: Boolean = false,
     val autoPhotoBackupWifiOnly: Boolean = true,
     val autoPhotoBackupDeleteOriginal: Boolean = false,
+    val autoPhotoBackupAllTypes: Boolean = false,
+    val autoPhotoBackupCategories: Set<MediaCategory> = setOf(MediaCategory.PHOTO, MediaCategory.VIDEO),
     val autoPhotoBackupLastRunAt: Long = 0L,
     val backgroundPermissionPrompted: Boolean = false,
     val pinnedSharedPeerIds: Set<Long> = emptySet()
@@ -115,6 +118,8 @@ class SettingsStore(private val context: Context) {
         val AUTO_PHOTO_BACKUP_REQUIRE_CHARGING = booleanPreferencesKey("auto_photo_backup_require_charging")
         val AUTO_PHOTO_BACKUP_WIFI_ONLY = booleanPreferencesKey("auto_photo_backup_wifi_only")
         val AUTO_PHOTO_BACKUP_DELETE_ORIG = booleanPreferencesKey("auto_photo_backup_delete_orig")
+        val AUTO_PHOTO_BACKUP_ALL_TYPES = booleanPreferencesKey("auto_photo_backup_all_types")
+        val AUTO_PHOTO_BACKUP_CATEGORIES = stringSetPreferencesKey("auto_photo_backup_categories")
         val AUTO_PHOTO_BACKUP_LAST_RUN = longPreferencesKey("auto_photo_backup_last_run")
         val BACKGROUND_PERMISSION_PROMPTED = booleanPreferencesKey("background_permission_prompted")
         val PINNED_SHARED_PEER_IDS = stringSetPreferencesKey("pinned_shared_peer_ids")
@@ -178,6 +183,12 @@ class SettingsStore(private val context: Context) {
             autoPhotoBackupRequireCharging = prefs[Keys.AUTO_PHOTO_BACKUP_REQUIRE_CHARGING] ?: false,
             autoPhotoBackupWifiOnly = prefs[Keys.AUTO_PHOTO_BACKUP_WIFI_ONLY] ?: true,
             autoPhotoBackupDeleteOriginal = prefs[Keys.AUTO_PHOTO_BACKUP_DELETE_ORIG] ?: false,
+            autoPhotoBackupAllTypes = prefs[Keys.AUTO_PHOTO_BACKUP_ALL_TYPES] ?: false,
+            autoPhotoBackupCategories = prefs[Keys.AUTO_PHOTO_BACKUP_CATEGORIES]
+                ?.mapNotNull { raw -> runCatching { MediaCategory.valueOf(raw) }.getOrNull() }
+                ?.toSet()
+                ?.takeIf { it.isNotEmpty() }
+                ?: setOf(MediaCategory.PHOTO, MediaCategory.VIDEO),
             autoPhotoBackupLastRunAt = prefs[Keys.AUTO_PHOTO_BACKUP_LAST_RUN] ?: 0L,
             backgroundPermissionPrompted = prefs[Keys.BACKGROUND_PERMISSION_PROMPTED] ?: false,
             pinnedSharedPeerIds = prefs[Keys.PINNED_SHARED_PEER_IDS]
@@ -388,6 +399,18 @@ class SettingsStore(private val context: Context) {
             if (requireCharging != null) prefs[Keys.AUTO_PHOTO_BACKUP_REQUIRE_CHARGING] = requireCharging
             if (wifiOnly != null) prefs[Keys.AUTO_PHOTO_BACKUP_WIFI_ONLY] = wifiOnly
             if (deleteOriginal != null) prefs[Keys.AUTO_PHOTO_BACKUP_DELETE_ORIG] = deleteOriginal
+        }
+    }
+
+    suspend fun setAutoPhotoBackupFileTypes(allTypes: Boolean, categories: Set<MediaCategory>) {
+        val sanitized = if (categories.isEmpty()) {
+            setOf(MediaCategory.PHOTO, MediaCategory.VIDEO)
+        } else {
+            categories
+        }
+        context.nexoDataStore.edit { prefs ->
+            prefs[Keys.AUTO_PHOTO_BACKUP_ALL_TYPES] = allTypes
+            prefs[Keys.AUTO_PHOTO_BACKUP_CATEGORIES] = sanitized.map { it.name }.toSet()
         }
     }
 

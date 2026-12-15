@@ -87,7 +87,8 @@ data class TransferTaskEntity(
     val sha256: String? = null,
     val isAutoBackup: Boolean = false,
     val floodWaitUntilMs: Long = 0L,
-    val retryCount: Int = 0
+    val retryCount: Int = 0,
+    val skipDuplicates: Boolean = false
 )
 
 @Entity(

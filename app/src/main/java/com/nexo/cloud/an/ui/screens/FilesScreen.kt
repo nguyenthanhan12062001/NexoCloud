@@ -82,7 +82,7 @@ fun FilesScreen(
     onOpenFilePreview: (String) -> Unit,
     onPrepareUploadUris: (List<Uri>) -> Unit,
     onClearPendingUploads: () -> Unit,
-    onStartUpload: (String?, Boolean, Boolean) -> Unit,
+    onStartUpload: (String?, Boolean, Boolean, Set<MediaCategory>?) -> Unit,
     onCreateFolder: (String, String, Boolean) -> Unit,
     onCreateFolderAndReturn: (String, String?, String, Boolean, (String) -> Unit) -> Unit = { n, _, c, v, _ -> onCreateFolder(n, c, v) },
     onRenameFolder: (String, String) -> Unit,
@@ -889,6 +889,14 @@ fun FilesScreen(
                     onDismissRequest = { showUploadPickerMenu = false }
                 ) {
                     DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Outlined.UploadFile, contentDescription = null) },
+                        text = { Text(stringResource(R.string.upload_pick_all_files)) },
+                        onClick = {
+                            showUploadPickerMenu = false
+                            documentPickerLauncher.launch(arrayOf("*/*"))
+                        }
+                    )
+                    DropdownMenuItem(
                         leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null) },
                         text = { Text(stringResource(R.string.upload_pick_media)) },
                         onClick = {
@@ -899,11 +907,31 @@ fun FilesScreen(
                         }
                     )
                     DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Outlined.UploadFile, contentDescription = null) },
-                        text = { Text(stringResource(R.string.upload_pick_documents)) },
+                        leadingIcon = { Icon(Icons.Outlined.Image, contentDescription = null) },
+                        text = { Text(stringResource(R.string.upload_pick_photos)) },
                         onClick = {
                             showUploadPickerMenu = false
-                            documentPickerLauncher.launch(arrayOf("*/*"))
+                            mediaPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Outlined.Videocam, contentDescription = null) },
+                        text = { Text(stringResource(R.string.upload_pick_videos)) },
+                        onClick = {
+                            showUploadPickerMenu = false
+                            mediaPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                            )
+                        }
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null) },
+                        text = { Text(stringResource(R.string.upload_pick_docs_audio)) },
+                        onClick = {
+                            showUploadPickerMenu = false
+                            documentPickerLauncher.launch(arrayOf("application/*", "text/*", "audio/*"))
                         }
                     )
                 }
@@ -925,10 +953,16 @@ fun FilesScreen(
     }
 
     if (pendingUploadItems.isNotEmpty()) {
+        val validCurrentFolderId = filterState.currentFolderId?.takeIf { id ->
+            allFolders.any { it.folderId == id }
+        }
+        val validLastUploadFolderId = preferences.lastUploadFolderId?.takeIf { id ->
+            allFolders.any { it.folderId == id }
+        }
         UploadConfirmationSheet(
             items = pendingUploadItems,
             folders = allFolders,
-            initialFolderId = filterState.currentFolderId ?: preferences.lastUploadFolderId,
+            initialFolderId = validCurrentFolderId ?: validLastUploadFolderId,
             vaultUnlocked = vaultUnlocked,
             recentFolderIds = preferences.recentFolderIds,
             preserveOriginalPhotoQuality = preferences.preserveOriginalPhotoQuality,

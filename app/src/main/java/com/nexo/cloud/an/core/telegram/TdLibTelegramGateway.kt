@@ -70,6 +70,7 @@ class TdLibTelegramGateway(
     private val pendingDownloadWaiters = ConcurrentHashMap<Int, CompletableDeferred<Result<String>>>()
     private val pendingSendWaiters = ConcurrentHashMap<Long, CompletableDeferred<Result<TelegramUploadedMessage>>>()
     private val pendingSendFileIds = ConcurrentHashMap<Long, Int>()
+    private val recentlyUploadedByApp = ConcurrentHashMap<String, Long>()
 
     private val apiId: Int
         get() = BuildConfig.API_ID.trim().toIntOrNull() ?: 0
@@ -129,7 +130,10 @@ class TdLibTelegramGateway(
             is TdApi.UpdateMessageSendSucceeded -> {
                 val msg = obj.message
                 val oldId = obj.oldMessageId
+                recordAppUploadedMessage(msg.chatId, msg.id)
                 val media = extractRemoteMedia(msg)
+                val safeCachedPath = media?.localPathIfCached
+                    ?.takeIf { !it.contains("upload_staging") && File(it).exists() && File(it).length() > 0L }
                 val uploaded = TelegramUploadedMessage(
                     telegramPeerId = msg.chatId,
                     telegramMessageId = msg.id,
@@ -140,7 +144,7 @@ class TdLibTelegramGateway(
                     durationSec = media?.durationSec,
                     width = media?.width,
                     height = media?.height,
-                    localPathIfCached = media?.localPathIfCached
+                    localPathIfCached = safeCachedPath
                 )
                 pendingSendFileIds.remove(oldId)
                 pendingSendWaiters.remove(oldId)?.complete(Result.success(uploaded))
@@ -159,7 +163,10 @@ class TdLibTelegramGateway(
                 pendingSendWaiters.remove(oldId)?.complete(Result.failure(ex))
             }
             is TdApi.UpdateNewMessage -> {
-                extractRemoteMedia(obj.message)?.let { _newMessageEvents.tryEmit(it) }
+                val msg = obj.message
+                if (msg.sendingState == null && !isRecentlyAppUploaded(msg.chatId, msg.id)) {
+                    extractRemoteMedia(msg)?.let { _newMessageEvents.tryEmit(it) }
+                }
             }
             is TdApi.UpdateDeleteMessages -> {
                 if (obj.isPermanent) {
@@ -622,27 +629,66 @@ class TdLibTelegramGateway(
         }
     }
 
+    override fun isRecentlyAppUploaded(peerId: Long, messageId: Long): Boolean {
+        val key = "$peerId:$messageId"
+        val ts = recentlyUploadedByApp[key] ?: return false
+        if (System.currentTimeMillis() - ts > 120_000L) {
+            recentlyUploadedByApp.remove(key)
+            return false
+        }
+        return true
+    }
+
+    private fun recordAppUploadedMessage(peerId: Long, messageId: Long) {
+        val now = System.currentTimeMillis()
+        recentlyUploadedByApp["$peerId:$messageId"] = now
+        if (recentlyUploadedByApp.size > 200) {
+            val cutoff = now - 120_000L
+            recentlyUploadedByApp.entries.removeIf { it.value < cutoff }
+        }
+    }
+
     override suspend fun downloadTelegramFile(tdFileId: Int, priority: Int): Result<String> {
         if (tdFileId == 0) return Result.failure(IllegalArgumentException("Invalid Telegram file id"))
-        val deferred = CompletableDeferred<Result<String>>()
-        pendingDownloadWaiters[tdFileId] = deferred
-        val initialRes = sendRaw(TdApi.DownloadFile(tdFileId, priority, 0, 0, false))
-        val initialFile = initialRes.getOrNull() as? TdApi.File
-        if (initialRes.isFailure) {
-            pendingDownloadWaiters.remove(tdFileId)
-            return Result.failure(initialRes.exceptionOrNull() ?: IllegalStateException("Download failed"))
-        }
-        if (initialFile != null && initialFile.local.isDownloadingCompleted && initialFile.local.path.isNotBlank()) {
-            pendingDownloadWaiters.remove(tdFileId)
-            return Result.success(initialFile.local.path)
-        }
-        return runCatching {
-            withTimeout(15 * 60 * 1000L) {
-                deferred.await().getOrThrow()
+
+        val currentFile = sendRaw(TdApi.GetFile(tdFileId)).getOrNull() as? TdApi.File
+        if (currentFile != null &&
+            currentFile.local.isDownloadingCompleted &&
+            currentFile.local.path.isNotBlank() &&
+            !currentFile.local.path.contains("upload_staging")
+        ) {
+            val f = File(currentFile.local.path)
+            if (f.exists() && f.length() > 0L) {
+                return Result.success(currentFile.local.path)
             }
-        }.also {
-            pendingDownloadWaiters.remove(tdFileId)
         }
+
+        val syncRes = runCatching {
+            withTimeout(15 * 60 * 1000L) {
+                sendRaw(TdApi.DownloadFile(tdFileId, priority, 0, 0, true)).getOrThrow()
+            }
+        }
+        if (syncRes.isSuccess) {
+            val downloaded = syncRes.getOrNull() as? TdApi.File
+            val path = downloaded?.local?.path
+            if (downloaded != null &&
+                downloaded.local.isDownloadingCompleted &&
+                !path.isNullOrBlank() &&
+                !path.contains("upload_staging")
+            ) {
+                val f = File(path)
+                if (f.exists() && f.length() > 0L) {
+                    return Result.success(path)
+                }
+            }
+            if (downloaded != null && !downloaded.local.canBeDownloaded) {
+                return Result.failure(IllegalStateException("File cannot be downloaded from Telegram"))
+            }
+        } else {
+            return Result.failure(syncRes.exceptionOrNull() ?: IllegalStateException("Download failed"))
+        }
+
+        return Result.failure(IllegalStateException("Downloaded file not ready on disk"))
     }
 
     override suspend fun cancelTelegramDownload(tdFileId: Int) {
@@ -673,13 +719,16 @@ class TdLibTelegramGateway(
                 height = thumbHeight ?: 0
             }
         }
+        val effectiveMime = mimeType
+            ?.takeIf { it.isNotBlank() && !it.equals("application/octet-stream", ignoreCase = true) }
+            ?: guessMimeFromName(fileName)
         val formattedCaption = caption?.takeIf { it.isNotBlank() }?.let { TdApi.FormattedText(it, null) }
         val inputContent: TdApi.InputMessageContent = when {
-            mimeType?.startsWith("image/") == true && !sendPhotosAsDocument -> TdApi.InputMessagePhoto().apply {
+            effectiveMime.startsWith("image/") && !sendPhotosAsDocument -> TdApi.InputMessagePhoto().apply {
                 photo = TdApi.InputPhoto().apply { this.photo = inputFile }
                 this.caption = formattedCaption
             }
-            mimeType?.startsWith("video/") == true -> TdApi.InputMessageVideo().apply {
+            effectiveMime.startsWith("video/") -> TdApi.InputMessageVideo().apply {
                 video = TdApi.InputVideo().apply {
                     this.video = inputFile
                     this.thumbnail = inputThumb
@@ -690,7 +739,7 @@ class TdLibTelegramGateway(
                 }
                 this.caption = formattedCaption
             }
-            mimeType?.startsWith("audio/") == true -> TdApi.InputMessageAudio().apply {
+            effectiveMime.startsWith("audio/") -> TdApi.InputMessageAudio().apply {
                 audio = TdApi.InputAudio().apply {
                     this.audio = inputFile
                     this.albumCoverThumbnail = inputThumb
@@ -718,7 +767,7 @@ class TdLibTelegramGateway(
         val tempMsg = initialRes.getOrNull() as? TdApi.Message
             ?: return Result.failure(IllegalStateException("Unexpected SendMessage response"))
 
-        val tempFileId = extractRemoteMedia(tempMsg)?.telegramFileId ?: 0
+        val tempFileId = extractMessageFileId(tempMsg)
         if (tempFileId != 0) {
             pendingSendFileIds[tempMsg.id] = tempFileId
             onTdFileAssigned(tempFileId)
@@ -776,7 +825,27 @@ class TdLibTelegramGateway(
         return sendRaw(req).map { }
     }
 
+    private fun extractMessageFileId(msg: TdApi.Message): Int {
+        return when (val c = msg.content) {
+            is TdApi.MessagePhoto -> c.photo.sizes.maxByOrNull { it.width * it.height }?.photo?.id ?: 0
+            is TdApi.MessageVideo -> c.video.video.id
+            is TdApi.MessageDocument -> c.document.document.id
+            is TdApi.MessageAudio -> c.audio.audio.id
+            is TdApi.MessageAnimation -> c.animation.animation.id
+            is TdApi.MessageVoiceNote -> c.voiceNote.voice.id
+            else -> 0
+        }
+    }
+
+    private fun TdApi.File.safeCompletedPath(): String? {
+        if (!local.isDownloadingCompleted || local.path.isBlank()) return null
+        if (local.path.contains("upload_staging")) return null
+        val file = File(local.path)
+        return if (file.exists() && file.length() > 0L) local.path else null
+    }
+
     private fun extractRemoteMedia(msg: TdApi.Message): TelegramRemoteMedia? {
+        if (msg.sendingState != null) return null
         val uploadedAt = msg.date.toLong() * 1000L
         return when (val c = msg.content) {
             is TdApi.MessagePhoto -> {
@@ -796,7 +865,7 @@ class TdLibTelegramGateway(
                     width = best.width,
                     height = best.height,
                     caption = caption,
-                    localPathIfCached = best.photo.local.path.takeIf { best.photo.local.isDownloadingCompleted }
+                    localPathIfCached = best.photo.safeCompletedPath()
                 )
             }
             is TdApi.MessageVideo -> {
@@ -808,7 +877,7 @@ class TdLibTelegramGateway(
                     telegramFileId = v.video.id,
                     thumbnailFileId = v.thumbnail?.file?.id,
                     fileName = name,
-                    mimeType = v.mimeType.ifBlank { "video/mp4" },
+                    mimeType = v.mimeType.ifBlank { guessMimeFromName(name) },
                     fileSize = maxOf(v.video.size, v.video.expectedSize),
                     category = MediaCategory.VIDEO,
                     uploadedAtMillis = uploadedAt,
@@ -816,13 +885,15 @@ class TdLibTelegramGateway(
                     width = v.width,
                     height = v.height,
                     caption = c.caption.text.takeIf { it.isNotBlank() },
-                    localPathIfCached = v.video.local.path.takeIf { v.video.local.isDownloadingCompleted }
+                    localPathIfCached = v.video.safeCompletedPath()
                 )
             }
             is TdApi.MessageDocument -> {
                 val d = c.document
                 val name = d.fileName.ifBlank { "DOC_${msg.id}" }
-                val mime = d.mimeType.ifBlank { guessMimeFromName(name) }
+                val mime = d.mimeType.takeIf {
+                    it.isNotBlank() && !it.equals("application/octet-stream", ignoreCase = true)
+                } ?: guessMimeFromName(name)
                 TelegramRemoteMedia(
                     telegramPeerId = msg.chatId,
                     telegramMessageId = msg.id,
@@ -834,7 +905,7 @@ class TdLibTelegramGateway(
                     category = categorizeFile(name, mime),
                     uploadedAtMillis = uploadedAt,
                     caption = c.caption.text.takeIf { it.isNotBlank() },
-                    localPathIfCached = d.document.local.path.takeIf { d.document.local.isDownloadingCompleted }
+                    localPathIfCached = d.document.safeCompletedPath()
                 )
             }
             is TdApi.MessageAudio -> {
@@ -852,7 +923,7 @@ class TdLibTelegramGateway(
                     uploadedAtMillis = uploadedAt,
                     durationSec = a.duration,
                     caption = c.caption.text.takeIf { it.isNotBlank() },
-                    localPathIfCached = a.audio.local.path.takeIf { a.audio.local.isDownloadingCompleted }
+                    localPathIfCached = a.audio.safeCompletedPath()
                 )
             }
             is TdApi.MessageAnimation -> {
@@ -872,7 +943,7 @@ class TdLibTelegramGateway(
                     width = anim.width,
                     height = anim.height,
                     caption = c.caption.text.takeIf { it.isNotBlank() },
-                    localPathIfCached = anim.animation.local.path.takeIf { anim.animation.local.isDownloadingCompleted }
+                    localPathIfCached = anim.animation.safeCompletedPath()
                 )
             }
             is TdApi.MessageVoiceNote -> {
@@ -889,7 +960,7 @@ class TdLibTelegramGateway(
                     uploadedAtMillis = uploadedAt,
                     durationSec = vn.duration,
                     caption = c.caption.text.takeIf { it.isNotBlank() },
-                    localPathIfCached = vn.voice.local.path.takeIf { vn.voice.local.isDownloadingCompleted }
+                    localPathIfCached = vn.voice.safeCompletedPath()
                 )
             }
             else -> null
@@ -902,23 +973,39 @@ class TdLibTelegramGateway(
                 "jpg", "jpeg" -> "image/jpeg"
                 "png" -> "image/png"
                 "webp" -> "image/webp"
-                "mp4", "mkv", "mov" -> "video/mp4"
+                "gif" -> "image/gif"
+                "heic", "heif" -> "image/heic"
+                "bmp" -> "image/bmp"
+                "mp4", "m4v" -> "video/mp4"
+                "mkv" -> "video/x-matroska"
+                "mov" -> "video/quicktime"
+                "webm" -> "video/webm"
+                "avi" -> "video/x-msvideo"
+                "3gp" -> "video/3gpp"
                 "pdf" -> "application/pdf"
-                "zip", "rar", "7z", "tar", "gz" -> "application/zip"
-                "mp3", "m4a", "wav", "ogg", "flac" -> "audio/mpeg"
+                "zip", "rar", "7z", "tar", "gz", "bz2", "xz" -> "application/zip"
+                "mp3" -> "audio/mpeg"
+                "m4a", "aac" -> "audio/mp4"
+                "wav" -> "audio/wav"
+                "ogg", "opus" -> "audio/ogg"
+                "flac" -> "audio/flac"
+                "txt", "md", "log", "csv" -> "text/plain"
+                "json" -> "application/json"
+                "apk" -> "application/vnd.android.package-archive"
                 else -> "application/octet-stream"
             }
         }
 
         fun categorizeFile(name: String, mime: String?): MediaCategory {
             val ext = name.substringAfterLast('.', "").lowercase()
+            val lowerMime = mime.orEmpty().lowercase()
             return when {
-                mime?.startsWith("image/") == true || ext in listOf("jpg", "jpeg", "png", "webp", "heic", "gif") -> MediaCategory.PHOTO
-                mime?.startsWith("video/") == true || ext in listOf("mp4", "mkv", "mov", "avi", "webm") -> MediaCategory.VIDEO
-                mime?.startsWith("audio/") == true || ext in listOf("mp3", "m4a", "wav", "ogg", "flac", "aac") -> MediaCategory.AUDIO
-                ext in listOf("zip", "rar", "7z", "tar", "gz", "bz2") || mime?.contains("zip") == true -> MediaCategory.ARCHIVE
-                ext in listOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "json") ||
-                    mime?.contains("pdf") == true || mime?.startsWith("text/") == true -> MediaCategory.DOCUMENT
+                lowerMime.startsWith("image/") || ext in listOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp", "dng", "raw", "svg") -> MediaCategory.PHOTO
+                lowerMime.startsWith("video/") || ext in listOf("mp4", "mkv", "mov", "avi", "webm", "3gp", "m4v", "flv", "ts", "wmv") -> MediaCategory.VIDEO
+                lowerMime.startsWith("audio/") || ext in listOf("mp3", "m4a", "wav", "ogg", "opus", "flac", "aac", "wma", "aiff") -> MediaCategory.AUDIO
+                ext in listOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz") || lowerMime.contains("zip") || lowerMime.contains("compressed") || lowerMime.contains("archive") -> MediaCategory.ARCHIVE
+                ext in listOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "json", "xml", "yaml", "yml", "epub", "rtf", "log") ||
+                    lowerMime.contains("pdf") || lowerMime.startsWith("text/") || lowerMime.contains("document") || lowerMime.contains("msword") || lowerMime.contains("officedocument") -> MediaCategory.DOCUMENT
                 else -> MediaCategory.OTHER
             }
         }

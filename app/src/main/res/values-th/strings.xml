@@ -261,8 +261,8 @@
     <string name="pin_incorrect_error">รหัส PIN ไม่ถูกต้อง</string>
     <string name="about_copied_toast">คัดลอกข้อมูลเวอร์ชันแล้ว</string>
     <string name="about_license_notice">เผยแพร่เพื่อการใช้งานส่วนตัวและไม่แสวงหาผลกำไร โอเพนซอร์สบน GitHub</string>
-    <string name="about_whats_new_title">มีอะไรใหม่ใน v1.5.0</string>
-    <string name="about_whats_new_body">• ความปลอดภัย PIN PBKDF2 และการล็อกชั่วคราว\n• สำรองข้อมูล JSON เข้ารหัส AES-256-GCM\n• นับถอยหลัง FloodWait และ ETA\n• ตัวเลือกโฟลเดอร์แบบต้นไม้และเลิกทำ\n• ป้องกันแคปหน้าจอและรองรับ Premium 4 GB</string>
+    <string name="about_whats_new_title">มีอะไรใหม่ใน v1.6.0</string>
+    <string name="about_whats_new_body">• อัปเดตในแอปอัตโนมัติพร้อมลบไฟล์ APK หลังติดตั้งเสร็จ\n• แก้ไขการเล่นวิดีโอและดูรูปภาพ พร้อมปุ่มลองใหม่และเปิดด้วยแอปอื่น\n• อัปโหลดเข้าโฟลเดอร์เสมือนที่เลือกได้อย่างแม่นยำ\n• ยกเลิกข้อจำกัด 15 ไฟล์ในการสำรองอัตโนมัติและสแกนโฟลเดอร์ย่อย\n• ตัวกรองประเภทไฟล์หรือเลือกทั้งหมดทั้งอัปโหลดและสำรองอัตโนมัติ</string>
     <string name="about_oss_credits_title">พัฒนาด้วย</string>
     <string name="about_copy_version_info">คัดลอกข้อมูลเวอร์ชัน</string>
     <string name="confirm_permanent_delete_title">ลบถาวรจาก Cloud หรือไม่?</string>
@@ -304,4 +304,17 @@
     <string name="update_install_perm_needed">โปรดอนุญาตให้ NexoCloud ติดตั้งแอปแล้วกลับมาที่หน้านี้</string>
     <string name="update_cleanup_hint">ระบบจะลบไฟล์ APK ที่ดาวน์โหลดโดยอัตโนมัติหลังอัปเดต</string>
     <string name="update_download_failed">ไม่สามารถดาวน์โหลดไฟล์อัปเดตได้</string>
+
+    <string name="cat_other">อื่นๆ</string>
+    <string name="preview_open_external">เปิดด้วยแอปอื่น</string>
+    <string name="preview_load_failed">ไม่สามารถแสดงตัวอย่างไฟล์นี้ได้ (%1$s)</string>
+    <string name="preview_retry">ลองใหม่</string>
+    <string name="upload_pick_all_files">ไฟล์ทุกประเภท</string>
+    <string name="upload_pick_photos">เฉพาะรูปภาพ</string>
+    <string name="upload_pick_videos">เฉพาะวิดีโอ</string>
+    <string name="upload_pick_docs_audio">เอกสารและเสียง</string>
+    <string name="upload_filter_types_label">กรองประเภทไฟล์ที่จะอัปโหลด</string>
+    <string name="auto_backup_file_types">ประเภทไฟล์สำหรับสำรองอัตโนมัติ</string>
+    <string name="auto_backup_types_all">ไฟล์ทุกประเภท</string>
+    <string name="auto_backup_types_dialog_desc">เลือกสำรองไฟล์ทุกประเภท หรือเลือกเฉพาะหมวดหมู่ที่ต้องการในการสำรองข้อมูลอัตโนมัติ</string>
 </resources>

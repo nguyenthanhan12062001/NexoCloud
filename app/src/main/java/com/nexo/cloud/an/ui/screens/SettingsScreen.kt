@@ -11,8 +11,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Send
@@ -42,6 +44,7 @@ import com.nexo.cloud.an.core.data.local.FolderEntity
 import com.nexo.cloud.an.core.data.preferences.AppPreferences
 import com.nexo.cloud.an.core.model.AppUpdateInfo
 import com.nexo.cloud.an.core.model.GridSizeSetting
+import com.nexo.cloud.an.core.model.MediaCategory
 import com.nexo.cloud.an.core.model.PeerType
 import com.nexo.cloud.an.core.model.SecureScreenMode
 import com.nexo.cloud.an.core.model.StoragePeer
@@ -94,6 +97,7 @@ fun SettingsScreen(
     onAutoPhotoBackupChange: (Boolean) -> Unit,
     onAutoPhotoBackupWifiOnlyChange: (Boolean) -> Unit,
     onAutoPhotoBackupDeleteOrigChange: (Boolean) -> Unit,
+    onAutoPhotoBackupFileTypesChange: (Boolean, Set<MediaCategory>) -> Unit = { _, _ -> },
     onTriggerAutoPhotoBackupNow: () -> Unit,
     onAppLockToggle: (Boolean, String?) -> Unit,
     onSecureScreenModeChange: (SecureScreenMode) -> Unit = {},
@@ -159,6 +163,7 @@ fun SettingsScreen(
     var showSecureScreenMenu by remember { mutableStateOf(false) }
     var showTdlibCacheMenu by remember { mutableStateOf(false) }
     var showAutoBackupCloudFolderDialog by remember { mutableStateOf(false) }
+    var showAutoBackupTypesDialog by remember { mutableStateOf(false) }
     var showExportPassphraseDialog by remember { mutableStateOf(false) }
     var pendingExportPassphrase by remember { mutableStateOf<String?>(null) }
     var showSetPinDialog by remember { mutableStateOf(false) }
@@ -495,6 +500,16 @@ fun SettingsScreen(
                 allFolders.firstOrNull { it.folderId == preferences.autoPhotoBackupTargetFolderId }?.folderName
             } ?: stringResource(R.string.upload_root_folder)
 
+            val backupTypesSummary = if (preferences.autoPhotoBackupAllTypes) {
+                stringResource(R.string.auto_backup_types_all)
+            } else {
+                MediaCategory.entries
+                    .filter { it in preferences.autoPhotoBackupCategories }
+                    .map { backupCategoryLabel(it) }
+                    .joinToString(", ")
+                    .ifBlank { stringResource(R.string.auto_backup_types_all) }
+            }
+
             SettingsGroup(title = stringResource(R.string.auto_backup_section)) {
                 SettingsSwitchRow(
                     title = stringResource(R.string.auto_backup_enable),
@@ -523,6 +538,14 @@ fun SettingsScreen(
                     title = stringResource(R.string.auto_backup_cloud_folder),
                     trailingText = targetCloudFolderName,
                     onClick = { showAutoBackupCloudFolderDialog = true }
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Outlined.Category,
+                    iconTint = NexoColors.TintArchive,
+                    title = stringResource(R.string.auto_backup_file_types),
+                    trailingText = backupTypesSummary,
+                    onClick = { showAutoBackupTypesDialog = true }
                 )
                 SettingsDivider()
                 SettingsSwitchRow(
@@ -988,6 +1011,121 @@ fun SettingsScreen(
         )
     }
 
+    if (showAutoBackupTypesDialog) {
+        var draftAllTypes by remember(preferences.autoPhotoBackupAllTypes) {
+            mutableStateOf(preferences.autoPhotoBackupAllTypes)
+        }
+        var draftCategories by remember(preferences.autoPhotoBackupCategories) {
+            mutableStateOf(preferences.autoPhotoBackupCategories.ifEmpty { setOf(MediaCategory.PHOTO, MediaCategory.VIDEO) })
+        }
+        AlertDialog(
+            onDismissRequest = { showAutoBackupTypesDialog = false },
+            title = { Text(stringResource(R.string.auto_backup_file_types)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = stringResource(R.string.auto_backup_types_dialog_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { draftAllTypes = !draftAllTypes }
+                            .padding(vertical = 6.dp)
+                            .testTag("auto_backup_types_all_toggle")
+                    ) {
+                        Checkbox(
+                            checked = draftAllTypes,
+                            onCheckedChange = { draftAllTypes = it }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.auto_backup_types_all),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    )
+                    MediaCategory.entries.forEach { cat ->
+                        val checked = !draftAllTypes && (cat in draftCategories)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    if (draftAllTypes) {
+                                        draftAllTypes = false
+                                        draftCategories = setOf(cat)
+                                    } else {
+                                        val next = if (checked) draftCategories - cat else draftCategories + cat
+                                        if (next.isNotEmpty()) {
+                                            draftCategories = next
+                                        }
+                                    }
+                                }
+                                .padding(vertical = 4.dp)
+                                .testTag("auto_backup_type_${cat.name.lowercase()}")
+                        ) {
+                            Checkbox(
+                                checked = draftAllTypes || checked,
+                                onCheckedChange = { isChecked ->
+                                    if (draftAllTypes) {
+                                        draftAllTypes = false
+                                        draftCategories = setOf(cat)
+                                    } else {
+                                        val next = if (isChecked) draftCategories + cat else draftCategories - cat
+                                        if (next.isNotEmpty()) {
+                                            draftCategories = next
+                                        }
+                                    }
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = backupCategoryLabel(cat),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (draftAllTypes) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onAutoPhotoBackupFileTypesChange(draftAllTypes, draftCategories)
+                        showAutoBackupTypesDialog = false
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.testTag("auto_backup_types_save_button")
+                ) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAutoBackupTypesDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
     if (showExportPassphraseDialog) {
         BackupPassphraseDialog(
             isExportMode = true,
@@ -1120,4 +1258,14 @@ private fun SettingsDivider() {
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
         modifier = Modifier.padding(horizontal = 14.dp)
     )
+}
+
+@Composable
+private fun backupCategoryLabel(category: MediaCategory): String = when (category) {
+    MediaCategory.PHOTO -> stringResource(R.string.cat_photos)
+    MediaCategory.VIDEO -> stringResource(R.string.cat_videos)
+    MediaCategory.DOCUMENT -> stringResource(R.string.cat_documents)
+    MediaCategory.AUDIO -> stringResource(R.string.cat_audio)
+    MediaCategory.ARCHIVE -> stringResource(R.string.cat_archives)
+    MediaCategory.OTHER -> stringResource(R.string.cat_other)
 }

@@ -6,6 +6,7 @@ import com.nexo.cloud.an.core.data.local.FileDao
 import com.nexo.cloud.an.core.data.local.FileEntity
 import com.nexo.cloud.an.core.data.local.SyncCheckpointDao
 import com.nexo.cloud.an.core.data.local.SyncCheckpointEntity
+import com.nexo.cloud.an.core.data.local.TransferDao
 import com.nexo.cloud.an.core.model.LinkStatus
 import com.nexo.cloud.an.core.model.TelegramAuthState
 import com.nexo.cloud.an.core.telegram.TelegramGateway
@@ -27,7 +28,8 @@ class SyncEngine(
     private val gateway: TelegramGateway,
     private val fileDao: FileDao,
     private val activityDao: ActivityDao,
-    private val checkpointDao: SyncCheckpointDao
+    private val checkpointDao: SyncCheckpointDao,
+    private val transferDao: TransferDao? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
@@ -53,10 +55,13 @@ class SyncEngine(
         scope.launch {
             gateway.newMessageEvents.collect { remote ->
                 if (isInternalBackupFile(remote)) return@collect
+                if (gateway.isRecentlyAppUploaded(remote.telegramPeerId, remote.telegramMessageId)) return@collect
                 val checkpoint = checkpointDao.getForPeer(remote.telegramPeerId) ?: return@collect
                 val existing = fileDao.getByTelegramRef(remote.telegramPeerId, remote.telegramMessageId)
                 if (existing == null) {
-                    val entity = remote.toNewEntity()
+                    val managedTask = transferDao?.findByTelegramRef(remote.telegramPeerId, remote.telegramMessageId)
+                    if (managedTask != null) return@collect
+                    val entity = remote.toNewEntity(folderId = null)
                     fileDao.upsert(entity)
                     prefetchThumbnailAsync(entity.clientFileId, remote.thumbnailFileId)
                 }
@@ -122,7 +127,11 @@ class SyncEngine(
 
                         val existing = fileDao.getByTelegramRef(remote.telegramPeerId, remote.telegramMessageId)
                         if (existing == null) {
-                            val entity = remote.toNewEntity()
+                            val managedTask = transferDao?.findByTelegramRef(remote.telegramPeerId, remote.telegramMessageId)
+                            if (managedTask == null && gateway.isRecentlyAppUploaded(remote.telegramPeerId, remote.telegramMessageId)) {
+                                continue
+                            }
+                            val entity = remote.toNewEntity(folderId = managedTask?.folderId)
                             fileDao.upsert(entity)
                             importedCount++
                             prefetchThumbnailAsync(entity.clientFileId, remote.thumbnailFileId)
@@ -208,7 +217,7 @@ class SyncEngine(
         }
     }
 
-    private fun TelegramRemoteMedia.toNewEntity(): FileEntity {
+    private fun TelegramRemoteMedia.toNewEntity(folderId: String? = null): FileEntity {
         return FileEntity(
             clientFileId = UUID.randomUUID().toString(),
             telegramPeerId = telegramPeerId,
@@ -219,7 +228,7 @@ class SyncEngine(
             mimeType = mimeType,
             fileSize = fileSize,
             category = category,
-            folderId = null,
+            folderId = folderId,
             isFavorite = false,
             tagsCsv = "",
             uploadedAt = uploadedAtMillis,

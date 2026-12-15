@@ -261,8 +261,8 @@
     <string name="pin_incorrect_error">PINが正しくありません。</string>
     <string name="about_copied_toast">バージョン情報をコピーしました</string>
     <string name="about_license_notice">個人・非商用利用向けに公開されています。GitHub上のオープンソース。</string>
-    <string name="about_whats_new_title">v1.5.0の新機能</string>
-    <string name="about_whats_new_body">• PBKDF2 PIN強化と試行回数ロック\n• AES-256-GCM暗号化JSONバックアップ\n• FloodWaitカウントダウン＆ETA表示\n• フォルダツリー選択・パンくず・元に戻す\n• スクリーンショット保護＆Premium 4 GB対応</string>
+    <string name="about_whats_new_title">v1.6.0の新機能</string>
+    <string name="about_whats_new_body">• アプリ内自動更新とインストール後のAPK自動削除\n• 写真・動画プレビュー再生の修正（再試行・外部アプリで開く対応）\n• 指定した仮想フォルダへの正確なアップロードルーティング\n• 自動バックアップの15件上限を撤廃しサブフォルダにも対応\n• アップロードおよび自動バックアップのファイル種別フィルター追加</string>
     <string name="about_oss_credits_title">使用技術</string>
     <string name="about_copy_version_info">バージョン情報をコピー</string>
     <string name="confirm_permanent_delete_title">クラウドから完全に削除しますか？</string>
@@ -304,4 +304,17 @@
     <string name="update_install_perm_needed">NexoCloudにアプリのインストール権限を許可してから戻ってください。</string>
     <string name="update_cleanup_hint">ダウンロードしたAPKはアップデート後に自動削除されます。</string>
     <string name="update_download_failed">アップデートのダウンロードに失敗しました。</string>
+
+    <string name="cat_other">その他</string>
+    <string name="preview_open_external">他のアプリで開く</string>
+    <string name="preview_load_failed">このファイルをプレビューできません (%1$s)</string>
+    <string name="preview_retry">再試行</string>
+    <string name="upload_pick_all_files">すべてのファイル形式</string>
+    <string name="upload_pick_photos">写真のみ</string>
+    <string name="upload_pick_videos">動画のみ</string>
+    <string name="upload_pick_docs_audio">ドキュメント・音声</string>
+    <string name="upload_filter_types_label">アップロードする種類を絞り込む</string>
+    <string name="auto_backup_file_types">自動バックアップ対象のファイル種別</string>
+    <string name="auto_backup_types_all">すべての種類</string>
+    <string name="auto_backup_types_dialog_desc">自動バックアップに含めるファイル種別を「すべて」または個別に選択できます。</string>
 </resources>

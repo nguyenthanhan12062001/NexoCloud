@@ -619,8 +619,8 @@ class MainActivity : AppCompatActivity() {
                                         },
                                         onPrepareUploadUris = { vm.prepareUploadUris(it) },
                                         onClearPendingUploads = { vm.clearPendingUploadItems() },
-                                        onStartUpload = { folderId, deleteOrig, skipDups ->
-                                            vm.startUpload(folderId, deleteOrig, skipDups)
+                                        onStartUpload = { folderId, deleteOrig, skipDups, selectedCategories ->
+                                            vm.startUpload(folderId, deleteOrig, skipDups, selectedCategories)
                                         },
                                         onCreateFolder = { name, color, isVault ->
                                             vm.createFolder(name, color, isVault)
@@ -713,6 +713,9 @@ class MainActivity : AppCompatActivity() {
                                         onAutoPhotoBackupChange = { vm.setAutoPhotoBackupEnabled(it) },
                                         onAutoPhotoBackupWifiOnlyChange = { vm.setAutoPhotoBackupWifiOnly(it) },
                                         onAutoPhotoBackupDeleteOrigChange = { vm.setAutoPhotoBackupDeleteOriginal(it) },
+                                        onAutoPhotoBackupFileTypesChange = { allTypes, categories ->
+                                            vm.setAutoPhotoBackupFileTypes(allTypes, categories)
+                                        },
                                         onTriggerAutoPhotoBackupNow = { vm.triggerAutoPhotoBackupNow() },
                                         onAppLockToggle = { enabled, pin -> vm.setAppLockEnabled(enabled, pin) },
                                         onSecureScreenModeChange = { vm.setSecureScreenMode(it) },
@@ -759,7 +762,9 @@ class MainActivity : AppCompatActivity() {
                                         confirmBeforeDelete = preferences.confirmBeforeDelete,
                                         vaultUnlocked = vaultUnlocked,
                                         recentFolderIds = preferences.recentFolderIds,
-                                        ensureLocalPreview = { vm.ensurePreviewLocalPath(it) },
+                                        ensureLocalPreview = { file, forceRefresh ->
+                                            vm.ensurePreviewLocalPath(file, forceRefresh)
+                                        },
                                         onCreateFolder = { name, parentId, color, isVault, cb ->
                                             vm.createFolderAndSelect(name, parentId, color, isVault, cb)
                                         },

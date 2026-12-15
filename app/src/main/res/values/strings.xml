@@ -334,8 +334,8 @@
     <string name="pin_incorrect_error">Incorrect PIN. Please try again.</string>
     <string name="about_copied_toast">Version info copied</string>
     <string name="about_license_notice">Released for personal &amp; non-commercial use. Open source repository on GitHub.</string>
-    <string name="about_whats_new_title">What\u0027s new in v1.5.0</string>
-    <string name="about_whats_new_body">• PBKDF2 PIN hardening &amp; brute-force lockout\n• Optional AES-256 encrypted JSON backup\n• FloodWait live countdown &amp; transfer ETA\n• Folder tree picker, breadcrumbs &amp; Undo actions\n• Selective screenshot protection &amp; Premium 4 GB support</string>
+    <string name="about_whats_new_title">What\u0027s new in v1.6.0</string>
+    <string name="about_whats_new_body">• In-app auto-updater with automatic downloaded APK cleanup\n• Fixed photo &amp; video preview player, retry &amp; external open fallback\n• Accurate virtual folder upload routing with no root leaks\n• Unlimited Auto Backup queue across subfolders (no 15-file cap)\n• Category &amp; all-types filters for manual uploads and Auto Backup</string>
     <string name="about_oss_credits_title">Built with</string>
     <string name="about_copy_version_info">Copy version info</string>
     <string name="confirm_permanent_delete_title">Permanently delete from Cloud?</string>
@@ -377,4 +377,18 @@
     <string name="update_install_perm_needed">Please allow NexoCloud to install app updates, then return.</string>
     <string name="update_cleanup_hint">The downloaded APK is deleted automatically after updating.</string>
     <string name="update_download_failed">Failed to download update package.</string>
+
+    <!-- Preview Fallback, Upload & Backup Type Filters -->
+    <string name="cat_other">Other</string>
+    <string name="preview_open_external">Open in another app</string>
+    <string name="preview_load_failed">Unable to preview this file (%1$s)</string>
+    <string name="preview_retry">Retry</string>
+    <string name="upload_pick_all_files">All file types</string>
+    <string name="upload_pick_photos">Photos only</string>
+    <string name="upload_pick_videos">Videos only</string>
+    <string name="upload_pick_docs_audio">Documents &amp; Audio</string>
+    <string name="upload_filter_types_label">Filter file types to upload</string>
+    <string name="auto_backup_file_types">File types to back up</string>
+    <string name="auto_backup_types_all">All file types</string>
+    <string name="auto_backup_types_dialog_desc">Choose all file types or pick specific categories to include during automatic backup.</string>
 </resources>

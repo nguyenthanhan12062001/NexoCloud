@@ -149,6 +149,9 @@ interface TransferDao {
     @Query("SELECT * FROM transfer_tasks WHERE taskId = :taskId LIMIT 1")
     suspend fun getById(taskId: String): TransferTaskEntity?
 
+    @Query("SELECT * FROM transfer_tasks WHERE telegramPeerId = :peerId AND telegramMessageId = :messageId LIMIT 1")
+    suspend fun findByTelegramRef(peerId: Long, messageId: Long): TransferTaskEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(task: TransferTaskEntity)
 

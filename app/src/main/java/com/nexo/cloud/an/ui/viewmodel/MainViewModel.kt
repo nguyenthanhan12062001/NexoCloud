@@ -3,6 +3,7 @@ package com.nexo.cloud.an.ui.viewmodel
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexo.cloud.an.NexoCloudApp
@@ -27,6 +28,7 @@ import com.nexo.cloud.an.core.model.StoragePeer
 import com.nexo.cloud.an.core.model.TelegramAuthState
 import com.nexo.cloud.an.core.model.ThemeMode
 import com.nexo.cloud.an.core.security.PinSecurityHelper
+import com.nexo.cloud.an.core.telegram.TdLibTelegramGateway
 import com.nexo.cloud.an.core.transfer.TransferManager
 import com.nexo.cloud.an.core.transfer.TransferUserNotice
 import com.nexo.cloud.an.core.update.AppUpdateChecker
@@ -59,7 +61,8 @@ data class PendingUploadItem(
     val sha256: String? = null,
     val isDuplicate: Boolean = false,
     val exceedsSizeLimit: Boolean = false,
-    val mimeType: String? = null
+    val mimeType: String? = null,
+    val category: MediaCategory = MediaCategory.OTHER
 )
 
 data class SharedInviteInfo(
@@ -639,6 +642,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             if (sizeIdx >= 0) size = cursor.getLong(sizeIdx)
                         }
                     }
+                    if (!name.contains('.') && !mime.isNullOrBlank()) {
+                        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+                        if (!ext.isNullOrBlank()) {
+                            name = "$name.$ext"
+                        }
+                    }
                     val oversized = size > maxBytes
                     val sha = if (oversized) null else HashUtils.sha256Uri(app.contentResolver, uri)
                     val isDup = if (peerId != 0L && sha != null) {
@@ -646,7 +655,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     } else {
                         false
                     }
-                    PendingUploadItem(uri, name, size, sha, isDup, oversized, mime)
+                    val category = TdLibTelegramGateway.categorizeFile(name, mime)
+                    PendingUploadItem(uri, name, size, sha, isDup, oversized, mime, category)
                 }
             }
             _pendingUploadItems.value = items
@@ -660,7 +670,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun startUpload(
         targetFolderId: String?,
         deleteOriginalAfterUpload: Boolean,
-        skipDuplicates: Boolean = true
+        skipDuplicates: Boolean = true,
+        selectedCategories: Set<MediaCategory>? = null
     ) {
         val items = _pendingUploadItems.value
         if (items.isEmpty()) return
@@ -671,9 +682,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiMessages.emit("Connect Telegram in Settings to upload")
                 return@launch
             }
+            val categoryFiltered = if (selectedCategories.isNullOrEmpty()) {
+                items
+            } else {
+                items.filter { it.category in selectedCategories }
+            }
+            if (categoryFiltered.isEmpty()) {
+                _uiMessages.emit("No selected files match the chosen category filter")
+                return@launch
+            }
             val maxBytes = currentMaxUploadBytes(prefs)
-            val validItems = items.filter { !it.exceedsSizeLimit && it.sizeBytes <= maxBytes }
-            val skippedOversized = items.size - validItems.size
+            val validItems = categoryFiltered.filter { !it.exceedsSizeLimit && it.sizeBytes <= maxBytes }
+            val skippedOversized = categoryFiltered.size - validItems.size
             if (validItems.isEmpty()) {
                 _uiMessages.emit("Selected files exceed max upload size limit")
                 _pendingUploadItems.value = emptyList()
@@ -763,10 +783,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    suspend fun ensurePreviewLocalPath(file: FileEntity): Result<String> {
-        val existing = file.localFilePath
-        if (!existing.isNullOrBlank() && java.io.File(existing).exists()) {
-            return Result.success(existing)
+    suspend fun ensurePreviewLocalPath(
+        file: FileEntity,
+        forceRefresh: Boolean = false
+    ): Result<String> {
+        if (!forceRefresh) {
+            val existing = file.localFilePath
+            if (!existing.isNullOrBlank()) {
+                val existingFile = File(existing)
+                if (existingFile.exists() && existingFile.length() > 0L) {
+                    return Result.success(existing)
+                }
+            }
+        } else {
+            val stalePath = file.localFilePath
+            if (!stalePath.isNullOrBlank() && stalePath.startsWith(app.cacheDir.absolutePath)) {
+                runCatching { File(stalePath).delete() }
+            }
+            app.database.fileDao().updateLocalFile(file.clientFileId, null, isUserDownloaded = false)
         }
         if (file.linkStatus == LinkStatus.MISSING_ON_CLOUD) {
             return Result.failure(IllegalStateException("Source message deleted from Telegram"))
@@ -774,8 +808,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val remote = gateway.retrieveMessageMedia(file.telegramPeerId, file.telegramMessageId).getOrElse {
             return Result.failure(it)
         }
+        if (!forceRefresh) {
+            val cachedRemote = remote.localPathIfCached
+                ?.takeIf { !it.contains("upload_staging") }
+                ?.let { File(it) }
+                ?.takeIf { it.exists() && it.length() > 0L }
+            if (cachedRemote != null) {
+                app.database.fileDao().updateLocalFile(file.clientFileId, cachedRemote.absolutePath, isUserDownloaded = false)
+                return Result.success(cachedRemote.absolutePath)
+            }
+        }
         val path = gateway.downloadTelegramFile(remote.telegramFileId, priority = 32).getOrElse {
             return Result.failure(it)
+        }
+        val downloadedFile = File(path)
+        if (!downloadedFile.exists() || downloadedFile.length() <= 0L) {
+            return Result.failure(IllegalStateException("Downloaded preview file is empty"))
         }
         app.database.fileDao().updateLocalFile(file.clientFileId, path, isUserDownloaded = false)
         return Result.success(path)
@@ -1082,6 +1130,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAutoPhotoBackupDeleteOriginal(deleteOriginal: Boolean) {
         viewModelScope.launch {
             settingsStore.setAutoPhotoBackupConfig(deleteOriginal = deleteOriginal)
+        }
+    }
+
+    fun setAutoPhotoBackupFileTypes(allTypes: Boolean, categories: Set<MediaCategory>) {
+        viewModelScope.launch {
+            settingsStore.setAutoPhotoBackupFileTypes(allTypes, categories)
         }
     }
 

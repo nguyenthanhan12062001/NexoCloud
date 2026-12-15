@@ -51,7 +51,8 @@ class NexoCloudApp : Application() {
             gateway = telegramGateway,
             fileDao = database.fileDao(),
             activityDao = database.activityDao(),
-            checkpointDao = database.syncCheckpointDao()
+            checkpointDao = database.syncCheckpointDao(),
+            transferDao = database.transferDao()
         )
         transferManager = TransferManager(
             context = this,

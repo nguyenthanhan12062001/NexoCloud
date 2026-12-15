@@ -1,7 +1,9 @@
 package com.nexo.cloud.an
 
+import com.nexo.cloud.an.core.backup.AutoBackupWorker
 import com.nexo.cloud.an.core.data.preferences.AppPreferences
 import com.nexo.cloud.an.core.model.BackupEnvelopeV2
+import com.nexo.cloud.an.core.model.MediaCategory
 import com.nexo.cloud.an.core.model.SecureScreenMode
 import com.nexo.cloud.an.core.security.PinSecurityHelper
 import com.nexo.cloud.an.core.telegram.TdLibTelegramGateway
@@ -157,5 +159,43 @@ class TransferAndSyncUpgradeTest {
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun autoBackupCategoryFilter_andExpandedMediaCategorizationWorkAsExpected() {
+        val defaults = AppPreferences()
+        assertFalse(defaults.autoPhotoBackupAllTypes)
+        assertEquals(setOf(MediaCategory.PHOTO, MediaCategory.VIDEO), defaults.autoPhotoBackupCategories)
+
+        // Expanded MIME & category classification
+        assertEquals(MediaCategory.PHOTO, TdLibTelegramGateway.categorizeFile("IMG_01.heic", null))
+        assertEquals(MediaCategory.PHOTO, TdLibTelegramGateway.categorizeFile("RAW_01.dng", "application/octet-stream"))
+        assertEquals(MediaCategory.VIDEO, TdLibTelegramGateway.categorizeFile("CLIP_01.mkv", null))
+        assertEquals(MediaCategory.VIDEO, TdLibTelegramGateway.categorizeFile("CLIP_02.3gp", null))
+        assertEquals(MediaCategory.AUDIO, TdLibTelegramGateway.categorizeFile("VOICE_01.opus", null))
+        assertEquals(MediaCategory.DOCUMENT, TdLibTelegramGateway.categorizeFile("notes.md", null))
+        assertEquals(MediaCategory.ARCHIVE, TdLibTelegramGateway.categorizeFile("backup.tar", null))
+        assertEquals(MediaCategory.OTHER, TdLibTelegramGateway.categorizeFile("installer.apk", null))
+        assertEquals("video/x-matroska", TdLibTelegramGateway.guessMimeFromName("movie.mkv"))
+        assertEquals("image/heic", TdLibTelegramGateway.guessMimeFromName("shot.heic"))
+
+        // Video-only backup filter accepts .mkv/.mp4 and rejects .jpg/.pdf
+        assertTrue(AutoBackupWorker.matchesBackupCategories("clip.mkv", null, false, setOf(MediaCategory.VIDEO)))
+        assertTrue(AutoBackupWorker.matchesBackupCategories("clip.mp4", "video/mp4", false, setOf(MediaCategory.VIDEO)))
+        assertFalse(AutoBackupWorker.matchesBackupCategories("photo.jpg", "image/jpeg", false, setOf(MediaCategory.VIDEO)))
+        assertFalse(AutoBackupWorker.matchesBackupCategories("doc.pdf", "application/pdf", false, setOf(MediaCategory.VIDEO)))
+
+        // Photos + Videos filter
+        val mediaSet = setOf(MediaCategory.PHOTO, MediaCategory.VIDEO)
+        assertTrue(AutoBackupWorker.matchesBackupCategories("photo.heic", null, false, mediaSet))
+        assertTrue(AutoBackupWorker.matchesBackupCategories("video.3gp", null, false, mediaSet))
+        assertFalse(AutoBackupWorker.matchesBackupCategories("archive.zip", "application/zip", false, mediaSet))
+
+        // All types enabled accepts every category
+        assertTrue(AutoBackupWorker.matchesBackupCategories("photo.jpg", null, true, setOf(MediaCategory.PHOTO)))
+        assertTrue(AutoBackupWorker.matchesBackupCategories("report.pdf", null, true, setOf(MediaCategory.PHOTO)))
+        assertTrue(AutoBackupWorker.matchesBackupCategories("archive.zip", null, true, setOf(MediaCategory.PHOTO)))
+        assertTrue(AutoBackupWorker.matchesBackupCategories("app.apk", null, true, setOf(MediaCategory.PHOTO)))
+        assertTrue(AutoBackupWorker.matchesBackupCategories("track.opus", null, true, setOf(MediaCategory.PHOTO)))
     }
 }

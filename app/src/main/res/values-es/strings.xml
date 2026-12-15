@@ -261,8 +261,8 @@
     <string name="pin_incorrect_error">PIN incorrecto. Inténtalo de nuevo.</string>
     <string name="about_copied_toast">Información de versión copiada</string>
     <string name="about_license_notice">Publicado para uso personal y no comercial. Código abierto en GitHub.</string>
-    <string name="about_whats_new_title">Novedades de v1.5.0</string>
-    <string name="about_whats_new_body">• Seguridad PIN PBKDF2 y bloqueo temporal\n• Respaldo JSON cifrado con AES-256-GCM\n• Cuenta regresiva FloodWait y tiempo estimado (ETA)\n• Árbol de carpetas, ruta y acción Deshacer\n• Protección contra capturas y soporte Premium 4 GB</string>
+    <string name="about_whats_new_title">Novedades de v1.6.0</string>
+    <string name="about_whats_new_body">• Actualizador integrado con limpieza automática del APK tras instalar\n• Reproductor de video y fotos corregido, con reintento y abrir fuera\n• Enrutamiento exacto a carpetas virtuales al subir archivos\n• Copia automática sin límite de 15 archivos y soporte de subcarpetas\n• Filtro por tipo de archivo o todos los tipos al subir y respaldar</string>
     <string name="about_oss_credits_title">Tecnologías</string>
     <string name="about_copy_version_info">Copiar versión</string>
     <string name="confirm_permanent_delete_title">¿Eliminar permanentemente de la nube?</string>
@@ -304,4 +304,17 @@
     <string name="update_install_perm_needed">Permite que NexoCloud instale aplicaciones y regresa aquí.</string>
     <string name="update_cleanup_hint">El APK descargado se elimina automáticamente tras actualizar.</string>
     <string name="update_download_failed">Error al descargar la actualización.</string>
+
+    <string name="cat_other">Otros</string>
+    <string name="preview_open_external">Abrir en otra aplicación</string>
+    <string name="preview_load_failed">No se pudo previsualizar este archivo (%1$s)</string>
+    <string name="preview_retry">Reintentar</string>
+    <string name="upload_pick_all_files">Todos los tipos de archivo</string>
+    <string name="upload_pick_photos">Solo fotos</string>
+    <string name="upload_pick_videos">Solo videos</string>
+    <string name="upload_pick_docs_audio">Documentos y audio</string>
+    <string name="upload_filter_types_label">Filtrar tipos de archivo a subir</string>
+    <string name="auto_backup_file_types">Tipos de archivo a respaldar</string>
+    <string name="auto_backup_types_all">Todos los tipos</string>
+    <string name="auto_backup_types_dialog_desc">Elige todos los tipos de archivo o selecciona categorías específicas para la copia de seguridad automática.</string>
 </resources>

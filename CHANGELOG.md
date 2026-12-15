@@ -4,19 +4,21 @@ Generated automatically from `version.json` and Git release history. Stable and 
 
 ## Stable Releases
 
+### v1.6.0 (code 9) — 2026-12-15
+- Channel: `stable` | Tag: `v1.6.0`
+- In-app GitHub Releases auto-updater with automatic APK cleanup after install, reliable photo & video preview with TextureView + retry/external open fallback, fixed virtual folder upload routing without root leaks, unlimited Auto Backup queue (removed 15-file cap) with nested subfolder traversal, and file category / all-types filters for uploads and auto-backup.
+
 ### v1.5.0 (code 8) — 2026-12-15
 - Channel: `stable` | Tag: `v1.5.0`
-- Reliability & Engine: Preserve original photo quality by default (`InputMessageDocument` toggle), record Auto-Backup success only after completed upload with cached SHA-256 skipping, paginate full history + realtime `UpdateNewMessage` sync, handle TDLib `FLOOD_WAIT_X` & Telegram Premium 4 GB uploads, Android 15/16 `TransferForegroundService.onTimeout`, `MediaStore.Downloads` export + `OptimizeStorage` cache pruning, and salted PBKDF2 PIN + encrypted metadata backup.
-- Features & UI: Select All / Deselect All on long press with total size pill & Trash multi-select, unified hierarchical Tree FolderPicker with recent folders & inline folder creation, Screen Capture Block (`FLAG_SECURE`), Settings & About dialog overhaul, adaptive grids, and transfer ETA + speed display.
+- Original-quality photo uploads, reliable Auto-Backup SHA cache & target folder tree, full SyncEngine pagination + realtime UpdateNewMessage, FloodWait & 4GB Premium limit, ForegroundService onTimeout, PBKDF2 PIN + encrypted backup export, Select All with total size, Screen Capture Block (FLAG_SECURE), and About & UI polish.
 
 ### v1.4.0 (code 7) — 2026-12-10
 - Channel: `stable` | Tag: `v1.4.0`
-- Multi-User Shared Cloud: create/join private Telegram supergroups (`[NexoCloud:Shared]`) without polluting the picker with regular chats, share invite links, and auto-sync virtual folder structure via pinned `nexocloud_shared_meta.json`.
-- Share-to-NexoCloud external upload integration (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`) and `TransferForegroundService` (`dataSync`) with live notification, batch Pause All / Retry All, and automatic network reconnect retry.
+- Multi-User Shared Cloud (tagged private groups, invite link joining/sharing, pinned metadata sync), Share-to-NexoCloud upload sheet, and Foreground Service live progress & network auto-retry.
 
 ### v1.3.1 (code 6) — 2026-12-09
 - Channel: `stable` | Tag: `v1.3.1`
-- Added per-tab cleanup actions in Transfers Hub and robust network-loss exception recovery.
+- Added per-tab transfer cleanup actions, robust network loss handling, and stability improvements.
 
 ### v1.3.0 (code 5) — 2026-12-09
 - Channel: `stable` | Tag: `v1.3.0`

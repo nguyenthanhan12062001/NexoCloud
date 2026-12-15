@@ -322,8 +322,8 @@
     <string name="pin_incorrect_error">Mã PIN không đúng. Vui lòng thử lại.</string>
     <string name="about_copied_toast">Đã sao chép thông tin phiên bản</string>
     <string name="about_license_notice">Phát hành cho mục đích cá nhân &amp; phi thương mại. Mã nguồn mở trên GitHub.</string>
-    <string name="about_whats_new_title">Có gì mới ở v1.5.0</string>
-    <string name="about_whats_new_body">• Bảo mật PIN PBKDF2 &amp; khóa tạm khi nhập sai\n• Tùy chọn mã hóa sao lưu AES-256-GCM\n• Bộ đếm FloodWait &amp; ETA truyền tải\n• Bộ chọn cây thư mục, breadcrumb &amp; Hoàn tác nhanh\n• Chống chụp màn hình tùy chọn &amp; hỗ trợ Premium 4 GB</string>
+    <string name="about_whats_new_title">Có gì mới ở v1.6.0</string>
+    <string name="about_whats_new_body">• Tự động cập nhật trong app &amp; tự xóa APK sau khi cài xong\n• Sửa lỗi xem video/ảnh, thêm nút Thử lại &amp; Mở bằng app khác\n• Tải tệp chuẩn xác vào thư mục ảo đã chọn, không lọt ra gốc\n• Gỡ giới hạn 15 tệp khi Tự động sao lưu &amp; quét cả thư mục con\n• Lọc theo phân loại hoặc tất cả loại tệp khi tải lên &amp; sao lưu</string>
     <string name="about_oss_credits_title">Công nghệ sử dụng</string>
     <string name="about_copy_version_info">Sao chép thông tin phiên bản</string>
     <string name="confirm_permanent_delete_title">Xóa vĩnh viễn khỏi Cloud?</string>
@@ -365,4 +365,18 @@
     <string name="update_install_perm_needed">Vui lòng cấp quyền cài đặt ứng dụng cho NexoCloud rồi quay lại.</string>
     <string name="update_cleanup_hint">Tệp APK đã tải sẽ tự động bị xóa sau khi cập nhật xong.</string>
     <string name="update_download_failed">Không thể tải xuống gói cập nhật.</string>
+
+    <!-- Preview Fallback, Upload & Backup Type Filters -->
+    <string name="cat_other">Khác</string>
+    <string name="preview_open_external">Mở bằng ứng dụng khác</string>
+    <string name="preview_load_failed">Không thể xem trước tệp này (%1$s)</string>
+    <string name="preview_retry">Thử lại</string>
+    <string name="upload_pick_all_files">Tất cả loại tệp</string>
+    <string name="upload_pick_photos">Chỉ Ảnh</string>
+    <string name="upload_pick_videos">Chỉ Video</string>
+    <string name="upload_pick_docs_audio">Tài liệu &amp; Âm thanh</string>
+    <string name="upload_filter_types_label">Lọc loại tệp tải lên</string>
+    <string name="auto_backup_file_types">Loại tệp tự động sao lưu</string>
+    <string name="auto_backup_types_all">Tất cả loại tệp</string>
+    <string name="auto_backup_types_dialog_desc">Chọn sao lưu tất cả loại tệp hoặc chỉ định từng phân loại khi chạy tự động sao lưu.</string>
 </resources>

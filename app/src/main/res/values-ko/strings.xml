@@ -261,8 +261,8 @@
     <string name="pin_incorrect_error">잘못된 PIN입니다.</string>
     <string name="about_copied_toast">버전 정보가 복사되었습니다</string>
     <string name="about_license_notice">개인 및 비상업적 용도로 배포됩니다. GitHub 오픈 소스.</string>
-    <string name="about_whats_new_title">v1.5.0 새로운 기능</string>
-    <string name="about_whats_new_body">• PBKDF2 PIN 보안 및 오류 잠금\n• AES-256-GCM 암호화 JSON 백업\n• FloodWait 카운트다운 및 ETA\n• 폴더 트리 선택기 및 실행 취소\n• 화면 캡처 방지 및 Premium 4 GB 지원</string>
+    <string name="about_whats_new_title">v1.6.0 새로운 기능</string>
+    <string name="about_whats_new_body">• 인앱 자동 업데이트 및 설치 후 APK 자동 정리\n• 사진·동영상 미리보기 재생 수정 및 재시도/외부 앱 열기 지원\n• 선택한 가상 폴더로 정확한 업로드 경로 지정\n• 자동 백업 15개 제한 해제 및 하위 폴더 일괄 백업\n• 업로드 및 자동 백업 파일 유형 필터(전체/분류 선택)</string>
     <string name="about_oss_credits_title">사용 기술</string>
     <string name="about_copy_version_info">버전 정보 복사</string>
     <string name="confirm_permanent_delete_title">클라우드에서 영구 삭제할까요?</string>
@@ -304,4 +304,17 @@
     <string name="update_install_perm_needed">NexoCloud에 앱 설치 권한을 허용한 뒤 돌아와 주세요.</string>
     <string name="update_cleanup_hint">다운로드한 APK 파일은 업데이트 후 자동으로 삭제됩니다.</string>
     <string name="update_download_failed">업데이트 패키지를 다운로드하지 못했습니다.</string>
+
+    <string name="cat_other">기타</string>
+    <string name="preview_open_external">다른 앱에서 열기</string>
+    <string name="preview_load_failed">이 파일을 미리 볼 수 없습니다 (%1$s)</string>
+    <string name="preview_retry">다시 시도</string>
+    <string name="upload_pick_all_files">모든 파일 형식</string>
+    <string name="upload_pick_photos">사진만</string>
+    <string name="upload_pick_videos">동영상만</string>
+    <string name="upload_pick_docs_audio">문서 및 오디오</string>
+    <string name="upload_filter_types_label">업로드할 파일 형식 필터</string>
+    <string name="auto_backup_file_types">자동 백업할 파일 형식</string>
+    <string name="auto_backup_types_all">모든 파일 형식</string>
+    <string name="auto_backup_types_dialog_desc">자동 백업에 포함할 모든 파일 형식을 선택하거나 특정 범주를 선택하세요.</string>
 </resources>

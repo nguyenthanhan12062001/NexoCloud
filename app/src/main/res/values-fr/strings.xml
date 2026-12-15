@@ -261,8 +261,8 @@
     <string name="pin_incorrect_error">Code PIN incorrect. Veuillez réessayer.</string>
     <string name="about_copied_toast">Version copiée</string>
     <string name="about_license_notice">Usage personnel et non commercial uniquement. Code source sur GitHub.</string>
-    <string name="about_whats_new_title">Nouveautés v1.5.0</string>
-    <string name="about_whats_new_body">• Sécurité PIN PBKDF2 et verrouillage temporaire\n• Sauvegarde JSON chiffrée AES-256-GCM\n• Compte à rebours FloodWait et ETA\n• Arborescence des dossiers et Annuler\n• Protection anti-capture et support Premium 4 Go</string>
+    <string name="about_whats_new_title">Nouveautés v1.6.0</string>
+    <string name="about_whats_new_body">• Mise à jour intégrée avec suppression auto de l\u0027APK installé\n• Lecteur photo &amp; vidéo corrigé avec réessai et ouverture externe\n• Envoi fiable vers le dossier virtuel choisi sans fuite à la racine\n• Sauvegarde auto sans limite de 15 fichiers et sous-dossiers inclus\n• Filtre par catégorie ou tous types pour envois et sauvegarde auto</string>
     <string name="about_oss_credits_title">Technologies</string>
     <string name="about_copy_version_info">Copier les infos de version</string>
     <string name="confirm_permanent_delete_title">Supprimer définitivement du Cloud ?</string>
@@ -304,4 +304,17 @@
     <string name="update_install_perm_needed">Autorisez NexoCloud à installer des applications puis revenez.</string>
     <string name="update_cleanup_hint">Le fichier APK téléchargé est supprimé automatiquement après la mise à jour.</string>
     <string name="update_download_failed">Échec du téléchargement de la mise à jour.</string>
+
+    <string name="cat_other">Autres</string>
+    <string name="preview_open_external">Ouvrir dans une autre application</string>
+    <string name="preview_load_failed">Impossible de prévisualiser ce fichier (%1$s)</string>
+    <string name="preview_retry">Réessayer</string>
+    <string name="upload_pick_all_files">Tous les types de fichiers</string>
+    <string name="upload_pick_photos">Photos uniquement</string>
+    <string name="upload_pick_videos">Vidéos uniquement</string>
+    <string name="upload_pick_docs_audio">Documents &amp; Audio</string>
+    <string name="upload_filter_types_label">Filtrer les types à importer</string>
+    <string name="auto_backup_file_types">Types de fichiers à sauvegarder</string>
+    <string name="auto_backup_types_all">Tous les types</string>
+    <string name="auto_backup_types_dialog_desc">Choisissez tous les types de fichiers ou sélectionnez des catégories précises pour la sauvegarde automatique.</string>
 </resources>

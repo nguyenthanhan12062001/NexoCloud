@@ -261,8 +261,8 @@
     <string name="pin_incorrect_error">PIN salah. Silakan coba lagi.</string>
     <string name="about_copied_toast">Info versi disalin</string>
     <string name="about_license_notice">Dirilis untuk penggunaan pribadi &amp; non-komersial. Sumber terbuka di GitHub.</string>
-    <string name="about_whats_new_title">Yang baru di v1.5.0</string>
-    <string name="about_whats_new_body">• Keamanan PIN PBKDF2 &amp; kunci sementara\n• Cadangan JSON terenkripsi AES-256-GCM\n• Hitung mundur FloodWait &amp; ETA transfer\n• Pemilih pohon folder, breadcrumb &amp; Urungkan\n• Perlindungan tangkapan layar &amp; dukungan Premium 4 GB</string>
+    <string name="about_whats_new_title">Yang baru di v1.6.0</string>
+    <string name="about_whats_new_body">• Pembaruan otomatis di aplikasi dengan hapus APK otomatis\n• Perbaikan pemutar video &amp; foto, coba lagi, dan buka eksternal\n• Pengunggahan tepat masuk ke folder virtual tujuan\n• Pencadangan otomatis tanpa batas 15 file termasuk subfolder\n• Filter kategori atau semua jenis file saat unggah &amp; cadangkan</string>
     <string name="about_oss_credits_title">Dibangun dengan</string>
     <string name="about_copy_version_info">Salin info versi</string>
     <string name="confirm_permanent_delete_title">Hapus permanen dari Cloud?</string>
@@ -304,4 +304,17 @@
     <string name="update_install_perm_needed">Izinkan NexoCloud memasang aplikasi lalu kembali.</string>
     <string name="update_cleanup_hint">File APK akan otomatis dihapus setelah pembaruan selesai.</string>
     <string name="update_download_failed">Gagal mengunduh file pembaruan.</string>
+
+    <string name="cat_other">Lainnya</string>
+    <string name="preview_open_external">Buka di aplikasi lain</string>
+    <string name="preview_load_failed">Gagal mempratinjau file ini (%1$s)</string>
+    <string name="preview_retry">Coba lagi</string>
+    <string name="upload_pick_all_files">Semua jenis file</string>
+    <string name="upload_pick_photos">Hanya Foto</string>
+    <string name="upload_pick_videos">Hanya Video</string>
+    <string name="upload_pick_docs_audio">Dokumen &amp; Audio</string>
+    <string name="upload_filter_types_label">Filter jenis file yang diunggah</string>
+    <string name="auto_backup_file_types">Jenis file untuk dicadangkan</string>
+    <string name="auto_backup_types_all">Semua jenis file</string>
+    <string name="auto_backup_types_dialog_desc">Pilih semua jenis file atau kategori tertentu untuk disertakan dalam pencadangan otomatis.</string>
 </resources>

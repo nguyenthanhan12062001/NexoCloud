@@ -101,4 +101,5 @@ interface TelegramGateway {
     suspend fun deleteMessageFromCloud(peerId: Long, messageId: Long): Result<Unit>
     suspend fun findLatestBackupDocument(savedMessagesPeerId: Long): Result<TelegramRemoteMedia?>
     suspend fun optimizeStorage(maxSizeBytes: Long): Result<Unit>
+    fun isRecentlyAppUploaded(peerId: Long, messageId: Long): Boolean = false
 }

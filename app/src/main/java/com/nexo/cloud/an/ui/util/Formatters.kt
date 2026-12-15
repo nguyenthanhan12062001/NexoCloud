@@ -83,4 +83,25 @@ object Formatters {
             true
         }.getOrDefault(false)
     }
+
+    fun openLocalFileExternal(
+        context: Context,
+        localPath: String,
+        mimeType: String?,
+        title: String? = null
+    ): Boolean {
+        val target = File(localPath)
+        if (!target.exists() || target.length() <= 0L) return false
+        return runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target)
+            val effectiveMime = mimeType?.takeIf { it.isNotBlank() && it != "application/octet-stream" }
+                ?: "*/*"
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, effectiveMime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(Intent.createChooser(intent, title ?: target.name))
+            true
+        }.getOrDefault(false)
+    }
 }

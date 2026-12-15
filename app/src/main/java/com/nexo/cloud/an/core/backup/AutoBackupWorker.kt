@@ -20,7 +20,10 @@ import com.nexo.cloud.an.R
 import com.nexo.cloud.an.core.data.local.FolderDao
 import com.nexo.cloud.an.core.data.local.FolderEntity
 import com.nexo.cloud.an.core.data.preferences.AppPreferences
+import com.nexo.cloud.an.core.model.MediaCategory
 import com.nexo.cloud.an.core.model.TelegramAuthState
+import com.nexo.cloud.an.core.model.TransferStatus
+import com.nexo.cloud.an.core.telegram.TdLibTelegramGateway
 import com.nexo.cloud.an.core.util.BackgroundPermissionHelper
 import com.nexo.cloud.an.core.util.HashUtils
 import kotlinx.coroutines.flow.first
@@ -57,9 +60,9 @@ class AutoBackupWorker(
             return Result.failure()
         }
 
-        val fileDao = app.database.fileDao()
         val folderDao = app.database.folderDao()
         val backupDao = app.database.autoBackupRecordDao()
+        val transferDao = app.database.transferDao()
 
         val maxCeiling = if (prefs.isTelegramPremium) {
             AppPreferences.TELEGRAM_PREMIUM_MAX_UPLOAD_BYTES
@@ -72,57 +75,74 @@ class AutoBackupWorker(
         val baseTargetFolderId = prefs.autoPhotoBackupTargetFolderId
             ?.let { id -> folderDao.getById(id)?.takeIf { it.telegramPeerId == peerId }?.folderId }
 
+        val activeUris = transferDao.getByStatuses(
+            listOf(TransferStatus.QUEUED, TransferStatus.RUNNING, TransferStatus.PAUSED)
+        ).mapNotNull { it.sourceUriString }.toHashSet()
+
         val groupedUploads = LinkedHashMap<String?, MutableList<Uri>>()
-        var queuedCount = 0
+        val visitedDirs = HashSet<String>()
+        val dirQueue = ArrayDeque<Pair<DocumentFile, Int>>()
+        dirQueue.add(treeDoc to 0)
 
-        for (doc in treeDoc.listFiles()) {
-            if (!doc.isFile) continue
-            val docSize = doc.length()
-            if (docSize > maxLimit) continue
-            val mime = doc.type.orEmpty()
-            val name = doc.name.orEmpty()
-            val isMedia = mime.startsWith("image/") || mime.startsWith("video/") ||
-                name.endsWith(".jpg", true) || name.endsWith(".jpeg", true) ||
-                name.endsWith(".png", true) || name.endsWith(".webp", true) ||
-                name.endsWith(".heic", true) || name.endsWith(".mp4", true) ||
-                name.endsWith(".mov", true)
-            if (!isMedia) continue
+        while (dirQueue.isNotEmpty()) {
+            val (dir, depth) = dirQueue.removeFirst()
+            val dirUriKey = dir.uri.toString()
+            if (!visitedDirs.add(dirUriKey)) continue
 
-            val uriStr = doc.uri.toString()
-            val docModified = doc.lastModified()
+            for (doc in dir.listFiles()) {
+                val name = doc.name.orEmpty()
+                if (doc.isDirectory) {
+                    if (depth < MAX_BACKUP_SUBFOLDER_DEPTH && !name.startsWith(".")) {
+                        dirQueue.add(doc to (depth + 1))
+                    }
+                    continue
+                }
+                if (!doc.isFile) continue
 
-            // Fast skip using cached (docUri, fileSize, lastModified) before reading stream for SHA-256
-            val cachedRecord = backupDao.getByDocUri(uriStr)
-            if (cachedRecord != null &&
-                cachedRecord.telegramPeerId == peerId &&
-                docSize > 0L &&
-                docModified > 0L &&
-                cachedRecord.fileSize == docSize &&
-                cachedRecord.lastModified == docModified
-            ) {
-                continue
+                val docSize = doc.length()
+                if (docSize <= 0L || docSize > maxLimit) continue
+                val mime = doc.type
+                if (!matchesBackupCategories(
+                        fileName = name,
+                        mimeType = mime,
+                        allTypes = prefs.autoPhotoBackupAllTypes,
+                        selectedCategories = prefs.autoPhotoBackupCategories
+                    )
+                ) {
+                    continue
+                }
+
+                val uriStr = doc.uri.toString()
+                if (activeUris.contains(uriStr)) continue
+                val docModified = doc.lastModified()
+
+                // Fast skip already-backed-up items when metadata matches; TransferManager performs
+                // lazy SHA-256 deduplication per file right before uploading.
+                val cachedRecord = backupDao.getByDocUri(uriStr)
+                if (cachedRecord != null &&
+                    cachedRecord.telegramPeerId == peerId &&
+                    docSize > 0L &&
+                    docModified > 0L &&
+                    cachedRecord.fileSize == docSize &&
+                    cachedRecord.lastModified == docModified
+                ) {
+                    continue
+                }
+
+                val destFolderId = if (prefs.autoPhotoBackupOrganizeByMonth) {
+                    resolveOrCreateMonthlyFolderId(
+                        folderDao = folderDao,
+                        peerId = peerId,
+                        parentFolderId = baseTargetFolderId,
+                        timestampMs = if (docModified > 0L) docModified else System.currentTimeMillis()
+                    )
+                } else {
+                    baseTargetFolderId
+                }
+
+                groupedUploads.getOrPut(destFolderId) { mutableListOf() }.add(doc.uri)
+                activeUris.add(uriStr)
             }
-
-            val sha = HashUtils.sha256Uri(applicationContext.contentResolver, doc.uri) ?: continue
-            val alreadyBackedUp = backupDao.countExisting(peerId, uriStr, sha) > 0
-            val alreadyInLibrary = fileDao.findBySha256(peerId, sha).isNotEmpty()
-            if (alreadyBackedUp || alreadyInLibrary) continue
-
-            val destFolderId = if (prefs.autoPhotoBackupOrganizeByMonth) {
-                resolveOrCreateMonthlyFolderId(
-                    folderDao = folderDao,
-                    peerId = peerId,
-                    parentFolderId = baseTargetFolderId,
-                    timestampMs = if (docModified > 0L) docModified else System.currentTimeMillis()
-                )
-            } else {
-                baseTargetFolderId
-            }
-
-            groupedUploads.getOrPut(destFolderId) { mutableListOf() }.add(doc.uri)
-            queuedCount++
-            // Cap batch per run to avoid overwhelming memory/queue
-            if (queuedCount >= 15) break
         }
 
         for ((targetFolderId, uris) in groupedUploads) {
@@ -200,9 +220,22 @@ class AutoBackupWorker(
 
     companion object {
         private const val FOREGROUND_NOTIFICATION_ID = 4201
+        private const val MAX_BACKUP_SUBFOLDER_DEPTH = 4
         const val KEY_MANUAL_TRIGGER = "manual_trigger"
         private const val PERIODIC_WORK_NAME = "nexocloud_auto_photo_backup_periodic"
         private const val IMMEDIATE_WORK_NAME = "nexocloud_auto_photo_backup_now"
+
+        fun matchesBackupCategories(
+            fileName: String,
+            mimeType: String?,
+            allTypes: Boolean,
+            selectedCategories: Set<MediaCategory>
+        ): Boolean {
+            if (allTypes) return true
+            val effectiveSet = selectedCategories.ifEmpty { setOf(MediaCategory.PHOTO, MediaCategory.VIDEO) }
+            val category = TdLibTelegramGateway.categorizeFile(fileName, mimeType)
+            return effectiveSet.contains(category)
+        }
 
         fun syncSchedule(
             context: Context,
