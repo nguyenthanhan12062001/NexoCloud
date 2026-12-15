@@ -2,12 +2,12 @@
   "activeChannel": "stable",
   "minimumSupportedVersionCode": 1,
   "stable": {
-    "versionName": "1.6.1",
-    "versionCode": 10,
+    "versionName": "1.6.2",
+    "versionCode": 11,
     "releaseDate": "2026-12-15",
-    "tag": "v1.6.1",
+    "tag": "v1.6.2",
     "commitSha": "",
-    "releaseNotes": "Prioritized currently uploading and active transfers at the top of the Transfers tab ahead of queued and paused items, and ordered completed and failed lists by most recent activity."
+    "releaseNotes": "Optimized duplicate file detection to pre-filter and skip duplicates before enqueuing uploads (eliminating unnecessary file staging and re-hashing during transfer), and increased stream buffer size for faster file hashing."
   },
   "beta": {
     "versionName": "1.0.0-beta.1",
@@ -18,6 +18,15 @@
     "releaseNotes": "Initial beta candidate for NexoCloud."
   },
   "history": [
+    {
+      "channel": "stable",
+      "versionName": "1.6.2",
+      "versionCode": 11,
+      "releaseDate": "2026-12-15",
+      "tag": "v1.6.2",
+      "commitSha": "",
+      "notes": "Optimized duplicate file detection to pre-filter and skip duplicates before enqueuing uploads (eliminating unnecessary file staging and re-hashing during transfer), and increased stream buffer size for faster file hashing."
+    },
     {
       "channel": "stable",
       "versionName": "1.6.1",

@@ -699,13 +699,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _pendingUploadItems.value = emptyList()
                 return@launch
             }
+
+            val finalItemsToUpload = if (skipDuplicates) {
+                withContext(Dispatchers.IO) {
+                    validItems.filterNot { item ->
+                        if (item.sha256 != null) {
+                            repository.findDuplicateBySha256(peerId, item.sha256).isNotEmpty()
+                        } else {
+                            false
+                        }
+                    }
+                }
+            } else {
+                validItems
+            }
+            val skippedDuplicatesCount = validItems.size - finalItemsToUpload.size
+            if (finalItemsToUpload.isEmpty()) {
+                _uiMessages.emit("All selected files are already in your Cloud library (skipped duplicates)")
+                _pendingUploadItems.value = emptyList()
+                return@launch
+            }
+
             settingsStore.setLastUploadFolderId(targetFolderId)
             if (!targetFolderId.isNullOrBlank()) {
                 settingsStore.recordRecentFolder(targetFolderId)
             }
-            transferManager.enqueueUploads(
+            transferManager.enqueueUploadItems(
                 peerId = peerId,
-                uris = validItems.map { it.uri },
+                items = finalItemsToUpload.map { item ->
+                    TransferManager.UploadItemInput(
+                        uri = item.uri,
+                        sha256 = item.sha256
+                    )
+                },
                 folderId = targetFolderId,
                 deleteOriginalAfterUpload = deleteOriginalAfterUpload,
                 skipDuplicates = skipDuplicates,
@@ -713,6 +739,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             if (skippedOversized > 0) {
                 _uiMessages.emit("Skipped $skippedOversized oversized file(s)")
+            }
+            if (skippedDuplicatesCount > 0) {
+                _uiMessages.emit("Skipped $skippedDuplicatesCount duplicate file(s)")
             }
             _pendingUploadItems.value = emptyList()
         }

@@ -322,8 +322,8 @@
     <string name="pin_incorrect_error">Mã PIN không đúng. Vui lòng thử lại.</string>
     <string name="about_copied_toast">Đã sao chép thông tin phiên bản</string>
     <string name="about_license_notice">Phát hành cho mục đích cá nhân &amp; phi thương mại. Mã nguồn mở trên GitHub.</string>
-    <string name="about_whats_new_title">Có gì mới ở v1.6.1</string>
-    <string name="about_whats_new_body">• Tiến trình đang tải lên luôn được xếp đầu tiên trong tab Truyền tải\n• Danh sách Hoàn tất &amp; Thất bại sắp xếp theo thời gian mới nhất\n• Kèm toàn bộ nâng cấp v1.6.0: tự cập nhật, sửa xem video/ảnh &amp; lọc loại tệp</string>
+    <string name="about_whats_new_title">Có gì mới ở v1.6.2</string>
+    <string name="about_whats_new_body">• Lọc và bỏ qua tệp trùng lặp ngay TRƯỚC KHI đưa vào hàng đợi tải lên\n• Tránh lãng phí thời gian copy file tạm &amp; băm lại nội dung khi truyền tải\n• Tăng tốc độ bộ đệm băm SHA-256 &amp; cập nhật phiên bản v1.6.2</string>
     <string name="about_oss_credits_title">Công nghệ sử dụng</string>
     <string name="about_copy_version_info">Sao chép thông tin phiên bản</string>
     <string name="confirm_permanent_delete_title">Xóa vĩnh viễn khỏi Cloud?</string>

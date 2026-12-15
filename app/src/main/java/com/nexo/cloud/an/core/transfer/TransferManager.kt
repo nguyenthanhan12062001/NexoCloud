@@ -139,9 +139,34 @@ class TransferManager(
         }
     }
 
+    data class UploadItemInput(
+        val uri: Uri,
+        val sha256: String? = null
+    )
+
     suspend fun enqueueUploads(
         peerId: Long,
         uris: List<Uri>,
+        folderId: String?,
+        deleteOriginalAfterUpload: Boolean,
+        skipDuplicates: Boolean = false,
+        maxUploadFileSizeBytes: Long = AppPreferences.TELEGRAM_MAX_UPLOAD_BYTES,
+        isAutoBackup: Boolean = false
+    ) {
+        enqueueUploadItems(
+            peerId = peerId,
+            items = uris.map { UploadItemInput(it, null) },
+            folderId = folderId,
+            deleteOriginalAfterUpload = deleteOriginalAfterUpload,
+            skipDuplicates = skipDuplicates,
+            maxUploadFileSizeBytes = maxUploadFileSizeBytes,
+            isAutoBackup = isAutoBackup
+        )
+    }
+
+    suspend fun enqueueUploadItems(
+        peerId: Long,
+        items: List<UploadItemInput>,
         folderId: String?,
         deleteOriginalAfterUpload: Boolean,
         skipDuplicates: Boolean = false,
@@ -159,7 +184,8 @@ class TransferManager(
         var queuedAny = false
 
         withContext(Dispatchers.IO) {
-            for (uri in uris) {
+            for (item in items) {
+                val uri = item.uri
                 val meta = resolveUriMetadata(uri)
                 if (meta.sizeBytes > effectiveLimit) {
                     rejectedOversize++
@@ -187,7 +213,7 @@ class TransferManager(
                     errorMessage = null,
                     createdAt = now,
                     updatedAt = now,
-                    sha256 = null,
+                    sha256 = item.sha256,
                     isAutoBackup = isAutoBackup,
                     skipDuplicates = skipDuplicates
                 )

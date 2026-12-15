@@ -4,6 +4,10 @@ Generated automatically from `version.json` and Git release history. Stable and 
 
 ## Stable Releases
 
+### v1.6.2 (code 11) — 2026-12-15
+- Channel: `stable` | Tag: `v1.6.2`
+- Optimized duplicate file detection to pre-filter and skip duplicates before enqueuing uploads (eliminating unnecessary file staging and re-hashing during transfer), and increased stream buffer size for faster file hashing.
+
 ### v1.6.1 (code 10) — 2026-12-15
 - Channel: `stable` | Tag: `v1.6.1`
 - Prioritized currently uploading and active transfers at the top of the Transfers tab ahead of queued and paused items, and ordered completed and failed lists by most recent activity.

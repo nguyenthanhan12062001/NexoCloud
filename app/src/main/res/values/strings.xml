@@ -334,8 +334,8 @@
     <string name="pin_incorrect_error">Incorrect PIN. Please try again.</string>
     <string name="about_copied_toast">Version info copied</string>
     <string name="about_license_notice">Released for personal &amp; non-commercial use. Open source repository on GitHub.</string>
-    <string name="about_whats_new_title">What\u0027s new in v1.6.1</string>
-    <string name="about_whats_new_body">• Currently uploading &amp; active transfers now appear first in Transfers\n• Completed &amp; failed transfer lists ordered by most recent activity\n• Plus all v1.6.0 updates: auto-updater, preview fixes &amp; category filters</string>
+    <string name="about_whats_new_title">What\u0027s new in v1.6.2</string>
+    <string name="about_whats_new_body">• Pre-filters and skips duplicate files before enqueuing uploads\n• Eliminates unnecessary file staging and re-hashing during transfers\n• Increased hashing buffer speed &amp; upgraded to v1.6.2</string>
     <string name="about_oss_credits_title">Built with</string>
     <string name="about_copy_version_info">Copy version info</string>
     <string name="confirm_permanent_delete_title">Permanently delete from Cloud?</string>

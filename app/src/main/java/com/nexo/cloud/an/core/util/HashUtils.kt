@@ -30,7 +30,7 @@ object HashUtils {
 
     private fun sha256Stream(input: InputStream): String {
         val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(16 * 1024)
+        val buffer = ByteArray(64 * 1024)
         var read = input.read(buffer)
         while (read >= 0) {
             if (read > 0) digest.update(buffer, 0, read)
